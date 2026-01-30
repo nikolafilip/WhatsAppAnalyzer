@@ -38,6 +38,7 @@ class ImportService {
         }
     }
     
+    @MainActor
     private func importTXTFile(from url: URL, modelContext: ModelContext) async throws -> Conversation {
         do {
             let content = try String(contentsOf: url, encoding: .utf8)
@@ -60,6 +61,7 @@ class ImportService {
         }
     }
     
+    @MainActor
     private func importZIPFile(from url: URL, modelContext: ModelContext) async throws -> Conversation {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         

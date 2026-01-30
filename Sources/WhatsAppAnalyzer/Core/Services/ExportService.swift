@@ -31,101 +31,139 @@ class ExportService {
     // MARK: - PDF Export
     
     func exportConversationToPDF(_ conversation: Conversation) throws -> Data {
-        let pdfMetaData = [kCGPDFContextCreator: "WhatsApp Analyzer",
-                          kCGPDFContextAuthor: "WhatsApp Analyzer",
-                          kCGPDFContextTitle: conversation.title]
+        let pdfMetaData = [
+            kCGPDFContextCreator: "WhatsApp Analyzer" as CFString,
+            kCGPDFContextAuthor: "WhatsApp Analyzer" as CFString,
+            kCGPDFContextTitle: conversation.title as CFString
+        ] as [CFString: Any]
         
-        let pageRect = CGRect(x: 0, y: 0, width: 612, height: 792) // Standard US Letter
-        let pdfData = NSMutableData()
+        var pageRect = CGRect(x: 0, y: 0, width: 612, height: 792) // Standard US Letter
         
-        UIGraphicsBeginPDFContextToData(pdfData, pageRect, pdfMetaData)
-        UIGraphicsBeginPDFPage()
+        let mutableData = NSMutableData()
+        guard let dataConsumer = CGDataConsumer(data: mutableData as CFMutableData) else {
+            throw ExportError.pdfCreationFailed
+        }
         
-        let context = UIGraphicsGetCurrentContext()
-        let titleFont = UIFont.boldSystemFont(ofSize: 24)
-        let headerFont = UIFont.boldSystemFont(ofSize: 16)
-        let bodyFont = UIFont.systemFont(ofSize: 12)
+        guard let pdfContext = CGContext(consumer: dataConsumer, mediaBox: &pageRect, pdfMetaData as CFDictionary) else {
+            throw ExportError.pdfCreationFailed
+        }
+        
+        // Begin page
+        pdfContext.beginPDFPage(nil as CFDictionary?)
+        
+        // Setup fonts
+        let titleFont = NSFont.boldSystemFont(ofSize: 24)
+        let bodyFont = NSFont.systemFont(ofSize: 12)
+        
         let margin: CGFloat = 50
-        let yPosition: CGFloat = 50
+        var currentY = pageRect.height - margin
         
         // Title
-        let titleRect = CGRect(x: margin, y: yPosition, width: pageRect.width - 2 * margin, height: 50)
-        conversation.title.draw(in: titleRect, withAttributes: [.font: titleFont])
+        conversation.title.draw(at: CGPoint(x: margin, y: currentY), withAttributes: [.font: titleFont])
+        currentY -= 60
         
         // Export Info
-        var currentY = yPosition + 80
-        let exportInfo = "Exported on: \(DateFormatter.localizedString(from: Date(), dateStyle: .medium, timeStyle: .short))\n"
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateStyle = .medium
+        dateFormatter.timeStyle = .short
+        
+        let exportInfo = "Exported on: \(dateFormatter.string(from: Date()))\n"
         let participantsInfo = "Participants: \(conversation.participants.count)\n"
         let messagesInfo = "Total Messages: \(conversation.messages.count)\n"
         
         let infoText = exportInfo + participantsInfo + messagesInfo
-        let infoRect = CGRect(x: margin, y: currentY, width: pageRect.width - 2 * margin, height: 60)
-        infoText.draw(in: infoRect, withAttributes: [.font: bodyFont])
+        infoText.draw(at: CGPoint(x: margin, y: currentY), withAttributes: [.font: bodyFont])
+        currentY -= 80
         
         // Messages
-        currentY += 100
         let sortedMessages = conversation.messages.sorted { $0.timestamp < $1.timestamp }
         
         for message in sortedMessages {
-            guard currentY < pageRect.height - 100 else {
-                UIGraphicsBeginPDFPage()
-                currentY = 50
+            if currentY < margin + 100 {
+                pdfContext.endPDFPage()
+                pdfContext.beginPDFPage(nil)
+                currentY = pageRect.height - margin
             }
             
-            let dateFormatter = DateFormatter()
-            dateFormatter.dateStyle = .short
-            dateFormatter.timeStyle = .short
+            let messageFormatter = DateFormatter()
+            messageFormatter.dateStyle = .short
+            messageFormatter.timeStyle = .short
             
-            let messageText = "[\(dateFormatter.string(from: message.timestamp))] \(message.sender): \(message.content)\n\n"
-            let messageRect = CGRect(x: margin, y: currentY, width: pageRect.width - 2 * margin, height: 40)
+            let messageText = "[\(messageFormatter.string(from: message.timestamp))] \(message.sender): \(message.content)"
+            let attributedString = NSAttributedString(string: messageText, attributes: [.font: bodyFont])
             
-            messageText.draw(in: messageRect, withAttributes: [.font: bodyFont])
-            currentY += 40
+            let textStorage = NSTextStorage(attributedString: attributedString)
+            let layoutManager = NSLayoutManager()
+            let textContainer = NSTextContainer(size: CGSize(width: pageRect.width - 2 * margin, height: CGFloat.greatestFiniteMagnitude))
+            
+            layoutManager.addTextContainer(textContainer)
+            textStorage.addLayoutManager(layoutManager)
+            
+            let usedRect = layoutManager.usedRect(for: textContainer)
+            let textHeight = usedRect.height
+            
+            let drawingPoint = CGPoint(x: margin, y: currentY - textHeight)
+            layoutManager.drawBackground(forGlyphRange: NSRange(location: 0, length: attributedString.length), at: drawingPoint)
+            layoutManager.drawGlyphs(forGlyphRange: NSRange(location: 0, length: attributedString.length), at: drawingPoint)
+            
+            currentY -= textHeight + 20
         }
         
-        UIGraphicsEndPDFContext()
-        return pdfData as Data
+        pdfContext.endPDFPage()
+        pdfContext.closePDF()
+        
+        return mutableData as Data
     }
     
     func exportAnalyticsToPDF(_ analytics: AnalyticsData, conversation: Conversation) throws -> Data {
-        let pdfMetaData = [kCGPDFContextCreator: "WhatsApp Analyzer",
-                          kCGPDFContextAuthor: "WhatsApp Analyzer",
-                          kCGPDFContextTitle: "\(conversation.title) - Analytics"]
+        let pdfMetaData = [
+            kCGPDFContextCreator: "WhatsApp Analyzer" as CFString,
+            kCGPDFContextAuthor: "WhatsApp Analyzer" as CFString,
+            kCGPDFContextTitle: "\(conversation.title) - Analytics" as CFString
+        ] as [CFString: Any]
         
-        let pageRect = CGRect(x: 0, y: 0, width: 612, height: 792)
-        let pdfData = NSMutableData()
+        var pageRect = CGRect(x: 0, y: 0, width: 612, height: 792)
         
-        UIGraphicsBeginPDFContextToData(pdfData, pageRect, pdfMetaData)
-        UIGraphicsBeginPDFPage()
+        let mutableData = NSMutableData()
+        guard let dataConsumer = CGDataConsumer(data: mutableData as CFMutableData) else {
+            throw ExportError.pdfCreationFailed
+        }
         
-        let titleFont = UIFont.boldSystemFont(ofSize: 24)
-        let headerFont = UIFont.boldSystemFont(ofSize: 18)
-        let bodyFont = UIFont.systemFont(ofSize: 12)
+        guard let pdfContext = CGContext(consumer: dataConsumer, mediaBox: &pageRect, pdfMetaData as CFDictionary) else {
+            throw ExportError.pdfCreationFailed
+        }
+        
+        pdfContext.beginPDFPage(nil as CFDictionary?)
+        
+        let titleFont = NSFont.boldSystemFont(ofSize: 24)
+        let headerFont = NSFont.boldSystemFont(ofSize: 18)
+        let bodyFont = NSFont.systemFont(ofSize: 12)
+        
         let margin: CGFloat = 50
-        var currentY: CGFloat = 50
+        var currentY = pageRect.height - margin
         
         // Title
-        let titleRect = CGRect(x: margin, y: currentY, width: pageRect.width - 2 * margin, height: 50)
-        ("\(conversation.title) - Analytics Report").draw(in: titleRect, withAttributes: [.font: titleFont])
-        
-        currentY += 80
+        "\(conversation.title) - Analytics Report".draw(at: CGPoint(x: margin, y: currentY), withAttributes: [.font: titleFont])
+        currentY -= 60
         
         // Export Info
-        let exportInfo = "Exported on: \(DateFormatter.localizedString(from: Date(), dateStyle: .medium, timeStyle: .short))"
-        let infoRect = CGRect(x: margin, y: currentY, width: pageRect.width - 2 * margin, height: 30)
-        exportInfo.draw(in: infoRect, withAttributes: [.font: bodyFont])
-        
-        currentY += 60
-        
-        // Overview Section
-        drawPDFSectionHeader(title: "Overview", at: &currentY, in: pageRect, font: headerFont, margin: margin)
-        
         let dateFormatter = DateFormatter()
         dateFormatter.dateStyle = .medium
+        dateFormatter.timeStyle = .short
+        
+        let exportInfo = "Exported on: \(dateFormatter.string(from: Date()))"
+        exportInfo.draw(at: CGPoint(x: margin, y: currentY), withAttributes: [.font: bodyFont])
+        currentY -= 60
+        
+        // Overview Section
+        currentY = drawPDFSectionHeader(title: "Overview", at: currentY, margin: margin, font: headerFont)
+        
+        let conversationFormatter = DateFormatter()
+        conversationFormatter.dateStyle = .medium
         
         let dateRangeText: String
         if let dateRange = analytics.dateRange {
-            dateRangeText = "\(dateFormatter.string(from: dateRange.start)) to \(dateFormatter.string(from: dateRange.end))"
+            dateRangeText = "\(conversationFormatter.string(from: dateRange.start)) to \(conversationFormatter.string(from: dateRange.end))"
         } else {
             dateRangeText = "N/A"
         }
@@ -140,32 +178,41 @@ class ExportService {
         Average Messages per Day: \(String(format: "%.1f", averageMessagesPerDay))
         """
         
-        currentY += drawPDFText(overviewText, at: currentY, in: pageRect, font: bodyFont, margin: margin)
+        currentY = drawPDFText(overviewText, at: currentY, margin: margin, font: bodyFont, maxWidth: pageRect.width - 2 * margin)
+        currentY -= 20
         
         // Participants Section
-        currentY += 40
-        drawPDFSectionHeader(title: "Participant Statistics", at: &currentY, in: pageRect, font: headerFont, margin: margin)
+        if currentY < margin + 200 {
+            pdfContext.endPDFPage()
+            pdfContext.beginPDFPage(nil as CFDictionary?)
+            currentY = pageRect.height - margin
+        }
+        
+        currentY = drawPDFSectionHeader(title: "Participant Statistics", at: currentY, margin: margin, font: headerFont)
         
         let sortedParticipants = analytics.messagesByParticipant.sorted { $0.value > $1.value }
         for (participantName, messageCount) in sortedParticipants {
-            guard currentY < pageRect.height - 100 else {
-                UIGraphicsBeginPDFPage()
-                currentY = 50
+            if currentY < margin + 100 {
+                pdfContext.endPDFPage()
+                pdfContext.beginPDFPage(nil as CFDictionary?)
+                currentY = pageRect.height - margin
             }
             
             let percentage = Int((Double(messageCount) / Double(analytics.totalMessages)) * 100)
-            let participantText = """
-            \(participantName)
-            Messages: \(messageCount) (\(percentage)%)
+            let participantText = "\(participantName)\nMessages: \(messageCount) (\(percentage)%)"
             
-            """
-            
-            currentY += drawPDFText(participantText, at: currentY, in: pageRect, font: bodyFont, margin: margin)
+            currentY = drawPDFText(participantText, at: currentY, margin: margin, font: bodyFont, maxWidth: pageRect.width - 2 * margin)
+            currentY -= 10
         }
         
         // Activity Section
-        currentY += 40
-        drawPDFSectionHeader(title: "Activity Patterns", at: &currentY, in: pageRect, font: headerFont, margin: margin)
+        if currentY < margin + 300 {
+            pdfContext.endPDFPage()
+            pdfContext.beginPDFPage(nil as CFDictionary?)
+            currentY = pageRect.height - margin
+        }
+        
+        currentY = drawPDFSectionHeader(title: "Activity Patterns", at: currentY, margin: margin, font: headerFont)
         
         let mostActiveHour = analytics.hourlyActivity.max { $0.value < $1.value }?.key ?? 0
         let mostActiveDay = analytics.dailyActivity.max { $0.value < $1.value }
@@ -188,28 +235,47 @@ class ExportService {
         System Messages: \(analytics.systemCount)
         """
         
-        currentY += drawPDFText(activityText, at: currentY, in: pageRect, font: bodyFont, margin: margin)
+        currentY = drawPDFText(activityText, at: currentY, margin: margin, font: bodyFont, maxWidth: pageRect.width - 2 * margin)
         
-        UIGraphicsEndPDFContext()
-        return pdfData as Data
+        pdfContext.endPDFPage()
+        pdfContext.closePDF()
+        
+        return mutableData as Data
     }
     
     // MARK: - Helper Methods
     
-    private func drawPDFSectionHeader(title: String, at yPosition: inout CGFloat, in pageRect: CGRect, font: UIFont, margin: CGFloat) {
-        let titleRect = CGRect(x: margin, y: yPosition, width: pageRect.width - 2 * margin, height: 40)
-        title.draw(in: titleRect, withAttributes: [.font: font])
-        yPosition += 50
+    private func drawPDFSectionHeader(title: String, at y: CGFloat, margin: CGFloat, font: NSFont) -> CGFloat {
+        title.draw(at: CGPoint(x: margin, y: y), withAttributes: [.font: font])
+        return y - 40
     }
     
-    private func drawPDFText(_ text: String, at yPosition: CGFloat, in pageRect: CGRect, font: UIFont, margin: CGFloat) -> CGFloat {
-        let textRect = CGRect(x: margin, y: yPosition, width: pageRect.width - 2 * margin, height: 200)
-        text.draw(in: textRect, withAttributes: [.font: font])
+    private func drawPDFText(_ text: String, at y: CGFloat, margin: CGFloat, font: NSFont, maxWidth: CGFloat) -> CGFloat {
+        let attributedString = NSAttributedString(string: text, attributes: [.font: font])
         
-        let textSize = text.size(withAttributes: [.font: font])
-        let lineHeight = textSize.height / ceil(textSize.width / (pageRect.width - 2 * margin))
-        return min(lineHeight + 20, 80) // Return actual height used
+        let textStorage = NSTextStorage(attributedString: attributedString)
+        let layoutManager = NSLayoutManager()
+        let textContainer = NSTextContainer(size: CGSize(width: maxWidth, height: CGFloat.greatestFiniteMagnitude))
+        
+        layoutManager.addTextContainer(textContainer)
+        textStorage.addLayoutManager(layoutManager)
+        
+        let usedRect = layoutManager.usedRect(for: textContainer)
+        let textHeight = usedRect.height
+        
+        let drawingPoint = CGPoint(x: margin, y: y - textHeight)
+        layoutManager.drawBackground(forGlyphRange: NSRange(location: 0, length: attributedString.length), at: drawingPoint)
+        layoutManager.drawGlyphs(forGlyphRange: NSRange(location: 0, length: attributedString.length), at: drawingPoint)
+        
+        return y - textHeight - 10
     }
+}
+
+// MARK: - Export Error
+
+enum ExportError: Error {
+    case pdfCreationFailed
+    case userCancelled
 }
 
 // MARK: - Export Data Structures
@@ -243,7 +309,7 @@ struct MessageExportData: Codable {
 extension AnalyticsData: Codable {
     enum CodingKeys: String, CodingKey {
         case totalMessages, messagesByParticipant, dateRange
-        case hourlyActivity, dailyActivity, monthlyActivity
+        case hourlyActivity, monthlyActivity
         case wordCount, emojiCount, mediaCount, deletedCount, systemCount
     }
     
@@ -253,7 +319,6 @@ extension AnalyticsData: Codable {
         try container.encode(messagesByParticipant, forKey: .messagesByParticipant)
         try container.encode(dateRange.map { DateRange(start: $0.start, end: $0.end) }, forKey: .dateRange)
         try container.encode(hourlyActivity, forKey: .hourlyActivity)
-        try container.encode(dailyActivity.mapValues { DateFormatter.localizedString(from: $0, dateStyle: .short, timeStyle: .none) }, forKey: .dailyActivity)
         try container.encode(monthlyActivity, forKey: .monthlyActivity)
         try container.encode(wordCount, forKey: .wordCount)
         try container.encode(emojiCount, forKey: .emojiCount)
@@ -274,23 +339,14 @@ extension AnalyticsData: Codable {
         }
         
         hourlyActivity = try container.decode([Int: Int].self, forKey: .hourlyActivity)
-        
-        let dailyActivityStrings = try container.decodeIfPresent([String: String].self, forKey: .dailyActivity) ?? [:]
-        let formatter = DateFormatter()
-        formatter.dateStyle = .short
-        dailyActivity = try dailyActivityStrings.mapValues { dateString in
-            guard let date = formatter.date(from: dateString) else {
-                throw DecodingError.dataCorrupted(DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Invalid date format"))
-            }
-            return date
-        }
-        
         monthlyActivity = try container.decode([String: Int].self, forKey: .monthlyActivity)
         wordCount = try container.decode(Int.self, forKey: .wordCount)
         emojiCount = try container.decode(Int.self, forKey: .emojiCount)
         mediaCount = try container.decode(Int.self, forKey: .mediaCount)
         deletedCount = try container.decode(Int.self, forKey: .deletedCount)
         systemCount = try container.decode(Int.self, forKey: .systemCount)
+        
+        dailyActivity = [:]
     }
 }
 

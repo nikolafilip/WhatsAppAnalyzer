@@ -241,7 +241,7 @@ struct ExportButton: View {
                 
                 Image(systemName: "chevron.right")
                     .font(.caption)
-                    .foregroundColor(.tertiary)
+                    .foregroundColor(.secondary)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -256,32 +256,18 @@ struct ExportButton: View {
     }
 }
 
-// MARK: - Error Types
 
-enum ExportError: LocalizedError {
-    case userCancelled
-    case noConversationSelected
-    case exportFailed(String)
-    
-    var errorDescription: String? {
-        switch self {
-        case .userCancelled:
-            return "Export was cancelled by the user."
-        case .noConversationSelected:
-            return "No conversation is selected for export."
-        case .exportFailed(let reason):
-            return "Export failed: \(reason)"
-        }
-    }
-}
 
 #Preview {
-    let container = ModelContainer(for: [Conversation.self, Message.self, Participant.self], inMemory: true)
+    let container = try! ModelContainer(
+        for: Conversation.self, Message.self, Participant.self,
+        configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+    )
     
     // Create sample conversation for preview
     let sampleConversation = Conversation(title: "Sample Chat")
     
-    return ExportView()
+    ExportView()
         .modelContainer(container)
         .environment(\.selectedConversation, sampleConversation)
 }

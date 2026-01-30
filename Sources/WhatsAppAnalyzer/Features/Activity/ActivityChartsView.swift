@@ -160,7 +160,6 @@ struct ActivityChartsView: View {
             }
         }
         .navigationTitle("Activity")
-        .navigationBarTitleDisplayMode(.large)
         .onAppear {
             loadAnalytics()
         }

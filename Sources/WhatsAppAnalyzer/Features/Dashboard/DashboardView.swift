@@ -9,23 +9,23 @@ struct DashboardView: View {
         ScrollView {
             if let conversation = selectedConversation,
                let analytics = analytics {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: AppSpacing.xl) {
                     // Header
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: AppSpacing.sm) {
                         Text(conversation.title)
-                            .font(.title)
+                            .font(AppFonts.largeTitle)
                             .fontWeight(.bold)
                         
                         if let dateRange = analytics.dateRange {
                             Text("\(dateRange.start.formatted(date: .abbreviated, time: .omitted)) - \(dateRange.end.formatted(date: .abbreviated, time: .omitted))")
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
+                                .font(AppFonts.subheadline)
+                                .foregroundColor(AppColors.secondaryText)
                         }
                     }
-                    .padding(.bottom, 8)
+                    .padding(.bottom, AppSpacing.sm)
                     
                     // Overview Cards
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 2), spacing: 16) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 2), spacing: AppSpacing.md) {
                         StatCard(title: "Total Messages", value: "\(analytics.totalMessages)")
                         StatCard(title: "Participants", value: "\(analytics.messagesByParticipant.count)")
                         StatCard(title: "Words", value: "\(analytics.wordCount)")
@@ -114,7 +114,6 @@ struct DashboardView: View {
             }
         }
         .navigationTitle("Dashboard")
-        .navigationBarTitleDisplayMode(.large)
         .onAppear {
             loadAnalytics()
         }

@@ -15,7 +15,11 @@ let package = Package(
         .executableTarget(
             name: "WhatsAppAnalyzer",
             dependencies: [],
-            path: "WhatsAppAnalyzer"
+            path: "Sources/WhatsAppAnalyzer",
+            exclude: ["Resources/Info.plist"],
+            resources: [
+                .process("Resources")
+            ]
         ),
     ]
 )

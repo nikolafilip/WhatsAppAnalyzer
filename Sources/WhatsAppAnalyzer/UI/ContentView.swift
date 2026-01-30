@@ -14,22 +14,22 @@ struct ContentView: View {
                 // Header
                 HStack {
                     Image(systemName: "bubble.left.and.bubble.right.fill")
-                        .foregroundColor(.blue)
-                        .font(.title2)
+                        .foregroundColor(AppColors.primary)
+                        .font(AppFonts.title)
                     Text("WhatsApp Analyzer")
-                        .font(.title2)
+                        .font(AppFonts.title)
                         .fontWeight(.bold)
                     Spacer()
                     Button(action: { showingImport = true }) {
                         Image(systemName: "plus")
                             .font(.title3)
-                            .foregroundColor(.blue)
+                            .foregroundColor(AppColors.primary)
                     }
                     .buttonStyle(.borderless)
                     .help("Import new conversation")
                 }
-                .padding(.horizontal)
-                .padding(.vertical, 12)
+                .padding(.horizontal, AppSpacing.md)
+                .padding(.vertical, AppSpacing.sm)
                 
                 Divider()
                 
@@ -59,7 +59,7 @@ struct ContentView: View {
                 }
                 .listStyle(.sidebar)
             }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 300)
+            .navigationSplitViewColumnWidth(min: AppMetrics.sidebarWidth - 80, ideal: AppMetrics.sidebarWidth - 30, max: AppMetrics.sidebarWidth + 20)
         } detail: {
             DetailView(selectedConversation: $selectedConversation, showingImport: $showingImport)
         }
@@ -76,22 +76,22 @@ struct ConversationRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(conversation.title)
-                    .font(.headline)
+                    .font(AppFonts.headline)
                     .lineLimit(1)
                 Spacer()
                 Text("\(conversation.messages.count) messages")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .font(AppFonts.caption)
+                    .foregroundColor(AppColors.secondaryText)
             }
             
             HStack {
                 Text("\(conversation.participants.count) participants")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .font(AppFonts.caption)
+                    .foregroundColor(AppColors.secondaryText)
                 Spacer()
                 Text(conversation.importDate, style: .relative)
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
+                    .font(AppFonts.footnote)
+                    .foregroundColor(AppColors.secondaryText)
             }
         }
         .padding(.vertical, 2)
@@ -141,45 +141,32 @@ struct WelcomeView: View {
     @Binding var showingImport: Bool
     
     var body: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: AppSpacing.xl) {
             Image(systemName: "bubble.left.and.bubble.right.fill")
                 .font(.system(size: 60))
-                .foregroundColor(.blue)
+                .foregroundColor(AppColors.primary)
             
-            VStack(spacing: 12) {
-                Text("Welcome to WhatsApp Analyzer")
-                    .font(.title)
-                    .fontWeight(.bold)
-                
-                Text("Import your WhatsApp chat exports to analyze conversations, view statistics, and discover insights.")
-                    .font(.body)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 40)
+            VStack(spacing: AppSpacing.sm) {
+                SectionHeader(
+                    title: "Welcome to WhatsApp Analyzer",
+                    subtitle: "Import your WhatsApp chat exports to analyze conversations, view statistics, and discover insights."
+                )
             }
             
-            VStack(spacing: 16) {
-                Button(action: { showingImport = true }) {
-                    HStack {
-                        Image(systemName: "square.and.arrow.down")
-                        Text("Import Conversation")
-                    }
-                    .font(.headline)
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(Color.blue)
-                    .cornerRadius(8)
-                }
-                .buttonStyle(.plain)
+            VStack(spacing: AppSpacing.md) {
+                PrimaryButton(
+                    title: "Import Conversation",
+                    action: { showingImport = true },
+                    icon: "square.and.arrow.down"
+                )
                 
                 Text("Supported formats: .txt, .zip")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .font(AppFonts.caption)
+                    .foregroundColor(AppColors.secondaryText)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.controlBackgroundColor))
+        .background(AppColors.background)
     }
 }
 
@@ -190,7 +177,7 @@ struct WelcomeView: View {
 
 // Environment key for selected conversation
 private struct SelectedConversationKey: EnvironmentKey {
-    static let defaultValue: Conversation? = nil
+    nonisolated(unsafe) static let defaultValue: Conversation? = nil
 }
 
 extension EnvironmentValues {

@@ -24,8 +24,8 @@ High Priority Tasks (Core Functionality):
 
 Medium Priority Tasks (Polish):
 - [x] F11: Implement export functionality for JSON and PDF
-- [ ] F13: Add app icon, app name, and basic styling
-- [ ] F14: Add error handling and user feedback
+- [x] F13: Add app icon, app name, and basic styling
+- [x] F14: Add error handling and user feedback
 
 Low Priority Tasks (Documentation):
-- [ ] F15: Create README and usage documentation
+- [x] F15: Create README and usage documentation

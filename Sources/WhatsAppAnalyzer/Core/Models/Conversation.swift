@@ -10,7 +10,7 @@ final class Conversation {
     @Relationship(deleteRule: .cascade, inverse: \Message.conversation)
     var messages: [Message] = []
     
-    @Relationship(deleteRule: .nullify, inverse: \Participant.conversations)
+    @Relationship(deleteRule: .nullify)
     var participants: [Participant] = []
     
     init(title: String, importDate: Date = Date()) {

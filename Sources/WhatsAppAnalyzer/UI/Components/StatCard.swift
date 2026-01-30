@@ -5,17 +5,18 @@ struct StatCard: View {
     let value: String
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
             Text(title)
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .font(AppFonts.caption)
+                .foregroundColor(AppColors.secondaryText)
             Text(value)
-                .font(.title2)
-                .fontWeight(.bold)
+                .font(AppFonts.title)
+                .foregroundColor(AppColors.primaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(Color(.controlBackgroundColor))
-        .cornerRadius(8)
+        .padding(AppSpacing.md)
+        .background(AppColors.cardBackground)
+        .cornerRadius(AppCornerRadius.medium)
+        .shadow(color: AppShadow.light.color, radius: AppShadow.light.radius, x: AppShadow.light.x, y: AppShadow.light.y)
     }
 }

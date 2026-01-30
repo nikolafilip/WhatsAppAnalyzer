@@ -38,15 +38,17 @@ struct ParticipantsView: View {
         
         return conversation.participants.compactMap { participant in
             let participantMessages = conversation.messages.filter { $0.sender == participant.name }
-            let textMessages = participantMessages.filter { $0.type == .text }
-            let mediaMessages = participantMessages.filter { $0.type == .media }
-            let deletedMessages = participantMessages.filter { $0.type == .deleted }
+            let textMessages = participantMessages.filter { $0.messageType == .text }
+            let mediaMessages = participantMessages.filter { $0.messageType == .media }
+            let deletedMessages = participantMessages.filter { $0.messageType == .deleted }
             
             let totalWords = textMessages.reduce(0) { total, message in
-                total + message.content.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.count
+                let wordCount = message.content.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.count
+                return total + wordCount
             }
             
-            let averageWordsPerMessage = textMessages.isEmpty ? 0 : Double(totalWords) / Double(textMessages.count)
+            let messageCount = textMessages.count
+            let averageWordsPerMessage = messageCount == 0 ? 0.0 : Double(totalWords) / Double(messageCount)
             
             // Find most active hour
             var hourCounts: [Int: Int] = [:]
@@ -127,20 +129,17 @@ struct ParticipantStatsCard: View {
             HStack(spacing: 16) {
                 StatCard(
                     title: "Words",
-                    value: "\(stats.totalWords)",
-                    subtitle: String(format: "%.1f avg/msg", stats.averageWordsPerMessage)
+                    value: "\(stats.totalWords)"
                 )
                 
                 StatCard(
                     title: "Media",
-                    value: "\(stats.mediaMessages)",
-                    subtitle: "\(stats.deletedMessages) deleted"
+                    value: "\(stats.mediaMessages)"
                 )
                 
                 StatCard(
                     title: "Peak Hour",
-                    value: "\(stats.mostActiveHour):00",
-                    subtitle: "Most active time"
+                    value: "\(stats.mostActiveHour):00"
                 )
             }
             
@@ -271,14 +270,15 @@ struct ParticipantStatsCard: View {
 }
 
 func createMockConversation() -> Conversation {
-    let participant1 = Participant(name: "Alice", phoneNumber: "+1234567890")
-    let participant2 = Participant(name: "Bob", phoneNumber: "+0987654321")
+    let participant1 = Participant(name: "Alice")
+    let participant2 = Participant(name: "Bob")
     
     let conversation = Conversation(
         title: "Group Chat",
-        participants: [participant1, participant2],
         importDate: Date()
     )
+    conversation.participants.append(participant1)
+    conversation.participants.append(participant2)
     
     // Add some mock messages
     let calendar = Calendar.current
@@ -286,11 +286,11 @@ func createMockConversation() -> Conversation {
     
     for i in 0..<50 {
         let message = Message(
-            id: UUID(),
+            timestamp: calendar.date(byAdding: .hour, value: -i, to: today) ?? today,
             sender: i % 2 == 0 ? participant1.name : participant2.name,
             content: i % 5 == 0 ? "<Media omitted>" : "This is message number \(i)",
-            timestamp: calendar.date(byAdding: .hour, value: -i, to: today) ?? today,
-            type: i % 5 == 0 ? .media : .text
+            messageType: i % 5 == 0 ? .media : .text,
+            conversation: conversation
         )
         conversation.messages.append(message)
     }

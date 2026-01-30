@@ -3,6 +3,8 @@ import SwiftData
 
 @main
 struct WhatsAppAnalyzerApp: App {
+    @State private var showingAbout = false
+    
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
             Conversation.self,
@@ -19,11 +21,26 @@ struct WhatsAppAnalyzerApp: App {
     }()
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup("WhatsApp Analyzer") {
             ContentView()
+                .frame(minWidth: 1000, minHeight: 700)
         }
         .modelContainer(sharedModelContainer)
         .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 1200, height: 800)
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About WhatsApp Analyzer") {
+                    showingAbout = true
+                }
+            }
+        }
+        
+        Window("About WhatsApp Analyzer", id: "about") {
+            AboutView()
+        }
+        .defaultPosition(.center)
         .windowResizability(.contentSize)
     }
 }
