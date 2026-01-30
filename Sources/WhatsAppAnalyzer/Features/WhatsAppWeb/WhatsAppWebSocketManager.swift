@@ -1,7 +1,7 @@
 import Foundation
 
 /// Manages WebSocket connection to WhatsApp Web servers
-final class WhatsAppWebSocketManager: NSObject {
+final class WhatsAppWebSocketManager: NSObject, @unchecked Sendable {
     // MARK: - Properties
     
     private var webSocketTask: URLSessionWebSocketTask?
@@ -58,7 +58,7 @@ final class WhatsAppWebSocketManager: NSObject {
             return
         }
         
-        updateState(.connecting)
+        await updateState(.connecting)
         print("WebSocket: Connecting to \(serverURL)...")
         
         var request = URLRequest(url: serverURL)
@@ -81,18 +81,16 @@ final class WhatsAppWebSocketManager: NSObject {
         // Set maximum message size (WhatsApp uses large messages)
         webSocketTask?.maximumMessageSize = 10 * 1024 * 1024 // 10MB
         
+        // Set delegate
+        webSocketTask?.delegate = self
+        
         // Resume connection
         print("WebSocket: Resuming task...")
         webSocketTask?.resume()
         
         // Wait for connection to establish
-        do {
-            try await waitForConnection()
-            print("WebSocket: Connected successfully!")
-        } catch {
-            print("WebSocket: Connection failed - \(error)")
-            throw error
-        }
+        try await waitForConnection()
+        print("WebSocket: Connected successfully!")
     }
     
     /// Disconnect from server
@@ -101,7 +99,9 @@ final class WhatsAppWebSocketManager: NSObject {
         webSocketTask = nil
         
         isConnected = false
-        updateState(.disconnected)
+        Task { @MainActor in
+            updateState(.disconnected)
+        }
     }
     
     /// Send binary data over WebSocket
@@ -124,6 +124,7 @@ final class WhatsAppWebSocketManager: NSObject {
     
     // MARK: - Private Methods
     
+    @MainActor
     private func updateState(_ newState: ConnectionState) {
         connectionState = newState
         onStateChange?(newState)
@@ -131,21 +132,37 @@ final class WhatsAppWebSocketManager: NSObject {
     
     private func waitForConnection() async throws {
         // Wait up to 10 seconds for connection
-        let maxAttempts = 50
-        for _ in 0..<maxAttempts {
-            if isConnected {
+        let maxAttempts = 100 // 10 seconds total (100ms * 100)
+        for attempt in 0..<maxAttempts {
+            // Check if already connected
+            if await isConnectedState() {
+                print("WebSocket: Connection established after \(attempt * 100)ms")
                 return
             }
             
-            let currentState = connectionState
-            if case .failed(let error) = currentState {
-                throw error
+            // Check if failed
+            if await isFailedState() {
+                throw WebSocketError.connectionFailed
             }
             
-            try await Task.sleep(nanoseconds: 200_000_000) // 200ms
+            // Wait 100ms
+            try await Task.sleep(nanoseconds: 100_000_000) // 100ms
         }
         
         throw WebSocketError.connectionTimeout
+    }
+    
+    @MainActor
+    private func isConnectedState() -> Bool {
+        return isConnected
+    }
+    
+    @MainActor
+    private func isFailedState() -> Bool {
+        if case .failed = connectionState {
+            return true
+        }
+        return false
     }
     
     private func startReceiveLoop() {
@@ -157,7 +174,7 @@ final class WhatsAppWebSocketManager: NSObject {
                 handleMessage(message)
                 
                 // Continue receiving
-                if isConnected {
+                if await isConnectedState() {
                     startReceiveLoop()
                 }
             } catch {
@@ -181,9 +198,11 @@ final class WhatsAppWebSocketManager: NSObject {
     }
     
     private func handleError(_ error: Error) {
-        isConnected = false
-        updateState(.failed(error))
-        onConnectionClosed?(error)
+        Task { @MainActor in
+            isConnected = false
+            updateState(.failed(error))
+            onConnectionClosed?(error)
+        }
     }
 }
 
@@ -195,12 +214,15 @@ extension WhatsAppWebSocketManager: URLSessionWebSocketDelegate {
         webSocketTask: URLSessionWebSocketTask,
         didOpenWithProtocol protocol: String?
     ) {
-        isConnected = true
-        updateState(.connected)
-        onConnectionEstablished?()
-        
-        // Start receiving messages
-        startReceiveLoop()
+        Task { @MainActor in
+            print("WebSocket: Delegate - didOpenWithProtocol called")
+            self.isConnected = true
+            self.updateState(.connected)
+            self.onConnectionEstablished?()
+            
+            // Start receiving messages
+            self.startReceiveLoop()
+        }
     }
     
     func urlSession(
@@ -209,7 +231,12 @@ extension WhatsAppWebSocketManager: URLSessionWebSocketDelegate {
         didCompleteWithError error: Error?
     ) {
         if let error = error {
-            handleError(error)
+            print("WebSocket: Delegate - didCompleteWithError: \(error)")
+            Task { @MainActor in
+                self.isConnected = false
+                self.updateState(.failed(error))
+                self.onConnectionClosed?(error)
+            }
         }
     }
     
@@ -219,12 +246,15 @@ extension WhatsAppWebSocketManager: URLSessionWebSocketDelegate {
         didCloseWith closeCode: URLSessionWebSocketTask.CloseCode,
         reason: Data?
     ) {
-        isConnected = false
-        updateState(.disconnected)
-        
-        let reasonString = reason.flatMap { String(data: $0, encoding: .utf8) }
-        let error = WebSocketError.closed(code: closeCode, reason: reasonString)
-        onConnectionClosed?(error)
+        print("WebSocket: Delegate - didCloseWith code: \(closeCode.rawValue)")
+        Task { @MainActor in
+            self.isConnected = false
+            self.updateState(.disconnected)
+            
+            let reasonString = reason.flatMap { String(data: $0, encoding: .utf8) }
+            let error = WebSocketError.closed(code: closeCode, reason: reasonString)
+            self.onConnectionClosed?(error)
+        }
     }
 }
 
@@ -233,6 +263,7 @@ extension WhatsAppWebSocketManager: URLSessionWebSocketDelegate {
 enum WebSocketError: LocalizedError {
     case notConnected
     case connectionTimeout
+    case connectionFailed
     case closed(code: URLSessionWebSocketTask.CloseCode, reason: String?)
     case handshakeFailed
     
@@ -242,6 +273,8 @@ enum WebSocketError: LocalizedError {
             return "WebSocket is not connected"
         case .connectionTimeout:
             return "Connection timed out"
+        case .connectionFailed:
+            return "Connection failed"
         case .closed(let code, let reason):
             return "Connection closed (code: \(code.rawValue), reason: \(reason ?? "unknown"))"
         case .handshakeFailed:
