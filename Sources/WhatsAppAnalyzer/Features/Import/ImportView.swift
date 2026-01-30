@@ -340,25 +340,21 @@ class ImportViewModel: ObservableObject {
         importProgress = "Starting import..."
         progressPercentage = 0.0
         
-        // Create import service locally to avoid sending self across isolation boundaries
+        // Create import service locally
         let importService = ImportService()
         
-        // Set up progress handler
-        importService.setProgressHandler { [weak self] message, percentage in
-            Task { @MainActor in
+        do {
+            // Import with progress updates
+            let parsedData = try await importService.importFile(from: url) { [weak self] message, percentage in
                 self?.importProgress = message
                 self?.progressPercentage = percentage
             }
-        }
-        
-        do {
-            let parsedData = try await importService.importFile(from: url)
             
-            importProgress = "Creating conversation objects..."
-            progressPercentage = 0.9
-            
-            // Create the conversation in the model context
-            let conversation = parsedData.createConversation(in: modelContext)
+            // Create the conversation with progress updates
+            let conversation = parsedData.createConversation(in: modelContext) { [weak self] message, percentage in
+                self?.importProgress = message
+                self?.progressPercentage = percentage
+            }
             
             importProgress = "Complete!"
             progressPercentage = 1.0

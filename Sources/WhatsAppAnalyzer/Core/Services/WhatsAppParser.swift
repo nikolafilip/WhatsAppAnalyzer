@@ -1,5 +1,13 @@
 import Foundation
 
+// MARK: - Parsed Message Type
+
+struct ParsedChatMessage: Sendable {
+    let timestamp: Date
+    let sender: String
+    let content: String
+}
+
 final class WhatsAppParser: Sendable {
     
     enum ParseError: Error, LocalizedError {
@@ -16,8 +24,8 @@ final class WhatsAppParser: Sendable {
         }
     }
     
-    func parse(from content: String) -> [Message] {
-        var messages: [Message] = []
+    func parse(from content: String) -> [ParsedChatMessage] {
+        var messages: [ParsedChatMessage] = []
         
         // Remove UTF-8 BOM if present
         var cleanContent = content
@@ -119,7 +127,7 @@ final class WhatsAppParser: Sendable {
             if cleanedLineStart.hasPrefix("[") {
                 // Save previous message if exists
                 if let existingMessage = currentMessage {
-                    let message = Message(
+                    let message = ParsedChatMessage(
                         timestamp: existingMessage.timestamp,
                         sender: existingMessage.sender,
                         content: existingMessage.content.joined(separator: "\n")
@@ -150,7 +158,7 @@ final class WhatsAppParser: Sendable {
         
         // Don't forget the last message
         if let existingMessage = currentMessage {
-            let message = Message(
+            let message = ParsedChatMessage(
                 timestamp: existingMessage.timestamp,
                 sender: existingMessage.sender,
                 content: existingMessage.content.joined(separator: "\n")
@@ -162,24 +170,29 @@ final class WhatsAppParser: Sendable {
     }
     
     func parseConversations(from content: String, title: String) -> Conversation? {
-        let messages = parse(from: content)
-        guard !messages.isEmpty else { return nil }
+        let parsedMessages = parse(from: content)
+        guard !parsedMessages.isEmpty else { return nil }
         
         let conversation = Conversation(title: title)
         var participants: [String: Participant] = [:]
         
-        for message in messages {
+        for parsedMessage in parsedMessages {
+            let message = Message(
+                timestamp: parsedMessage.timestamp,
+                sender: parsedMessage.sender,
+                content: parsedMessage.content
+            )
             message.conversation = conversation
             conversation.messages.append(message)
             
-            if !message.sender.isEmpty {
-                if participants[message.sender] == nil {
-                    let participant = Participant(name: message.sender)
+            if !parsedMessage.sender.isEmpty {
+                if participants[parsedMessage.sender] == nil {
+                    let participant = Participant(name: parsedMessage.sender)
                     participant.messageCount = 1
-                    participants[message.sender] = participant
+                    participants[parsedMessage.sender] = participant
                     conversation.participants.append(participant)
                 } else {
-                    participants[message.sender]?.messageCount += 1
+                    participants[parsedMessage.sender]?.messageCount += 1
                 }
             }
         }

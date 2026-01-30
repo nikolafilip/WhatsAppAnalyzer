@@ -19,9 +19,8 @@ struct ParsedConversationData: Sendable {
 
 // MARK: - Import Service
 
-final class ImportService {
+class ImportService {
     private let parser = WhatsAppParser()
-    private var progressHandler: (@MainActor (String, Double) -> Void)?
     
     enum ImportError: Error, LocalizedError {
         case unsupportedFileType(String)
@@ -43,59 +42,53 @@ final class ImportService {
         }
     }
     
-    func setProgressHandler(_ handler: @escaping @MainActor (String, Double) -> Void) {
-        progressHandler = handler
-    }
-    
-    nonisolated func importFile(from url: URL) async throws -> ParsedConversationData {
+    func importFile(from url: URL, progress: (@MainActor (String, Double) -> Void)?) async throws -> ParsedConversationData {
         let fileExtension = url.pathExtension.lowercased()
         
         switch fileExtension {
         case "txt":
-            return try await importTXTFile(from: url)
+            return try await importTXTFile(from: url, progress: progress)
         case "zip":
-            return try await importZIPFile(from: url)
+            return try await importZIPFile(from: url, progress: progress)
         default:
             throw ImportError.unsupportedFileType(fileExtension)
         }
     }
     
-    nonisolated private func importTXTFile(from url: URL) async throws -> ParsedConversationData {
+    private func importTXTFile(from url: URL, progress: (@MainActor (String, Double) -> Void)?) async throws -> ParsedConversationData {
         let fileName = url.deletingPathExtension().lastPathComponent
-        let progress = progressHandler
         
         await MainActor.run {
             progress?("Reading file...", 0.05)
         }
         
-        // Read and parse on background thread
+        // Read file
         let content = try String(contentsOf: url, encoding: .utf8)
         
         await MainActor.run {
             progress?("Parsing messages...", 0.10)
         }
         
-        let messages = parser.parse(from: content)
+        // Parse on background thread
+        let parser = self.parser
+        let messages = await Task.detached(priority: .high) {
+            parser.parse(from: content)
+        }.value
         
         guard !messages.isEmpty else {
             throw ImportError.parseError("No valid messages found in file")
         }
         
-        let messageCount = messages.count
         await MainActor.run {
-            progress?("Processing \(messageCount) messages...", 0.30)
+            progress?("Processing \(messages.count) messages...", 0.30)
         }
         
-        // Count participants
+        // Count participants and convert to parsed format
         var participantCounts: [String: Int] = [:]
-        for message in messages {
-            if !message.sender.isEmpty {
-                participantCounts[message.sender, default: 0] += 1
-            }
-        }
-        
-        // Convert to parsed format
         let messageData = messages.map { msg -> ParsedMessage in
+            if !msg.sender.isEmpty {
+                participantCounts[msg.sender, default: 0] += 1
+            }
             let type = ImportService.detectMessageType(content: msg.content, sender: msg.sender)
             return ParsedMessage(
                 timestamp: msg.timestamp,
@@ -117,9 +110,8 @@ final class ImportService {
         )
     }
     
-    private func importZIPFile(from url: URL) async throws -> ParsedConversationData {
+    private func importZIPFile(from url: URL, progress: (@MainActor (String, Double) -> Void)?) async throws -> ParsedConversationData {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let progress = progressHandler
         
         do {
             await MainActor.run {
@@ -128,6 +120,7 @@ final class ImportService {
             
             try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
             
+            // Use Process to unzip
             let task = Process()
             task.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
             task.arguments = ["-q", url.path, "-d", tempDir.path]
@@ -136,9 +129,10 @@ final class ImportService {
             task.waitUntilExit()
             
             guard task.terminationStatus == 0 else {
-                throw ImportError.zipExtractionError("Unzip failed with status \(task.terminationStatus)")
+                throw ImportError.zipExtractionError("Unzip failed")
             }
             
+            // Find all files recursively
             let allFiles = try getAllFilesRecursively(at: tempDir)
             
             // Find chat file
@@ -146,78 +140,81 @@ final class ImportService {
                 $0.pathExtension.lowercased() == "txt" || $0.lastPathComponent.hasSuffix(".txt")
             }
             
-            guard !txtFiles.isEmpty else {
-                throw ImportError.zipExtractionError("No TXT files found in ZIP")
-            }
-            
             guard txtFiles.count == 1 else {
-                throw ImportError.zipExtractionError("Multiple TXT files found. Expected exactly one.")
+                throw ImportError.zipExtractionError(txtFiles.isEmpty ? "No chat file found" : "Multiple chat files found")
             }
             
-            // Find media files
+            // Find and copy media files in background
             let mediaExtensions = Set(["jpg", "jpeg", "png", "gif", "webp", "mp4", "mov", "heic", "heif"])
             let mediaFiles = allFiles.filter { mediaExtensions.contains($0.pathExtension.lowercased()) }
-            let mediaFilesCount = mediaFiles.count
             
             await MainActor.run {
-                progress?("Found \(mediaFilesCount) media files...", 0.15)
+                progress?("Found \(mediaFiles.count) media files...", 0.15)
             }
             
-            // Copy media files
             var mediaFolderPath: String? = nil
+            
             if !mediaFiles.isEmpty {
                 let documentsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
                 let mediaDir = documentsDir.appendingPathComponent("WhatsAppAnalyzer/Media").appendingPathComponent(UUID().uuidString)
                 try FileManager.default.createDirectory(at: mediaDir, withIntermediateDirectories: true)
                 
-                // Copy files with progress updates
+                // Copy media files concurrently
                 let totalMedia = mediaFiles.count
-                for (index, file) in mediaFiles.enumerated() {
-                    let destination = mediaDir.appendingPathComponent(file.lastPathComponent)
-                    try FileManager.default.copyItem(at: file, to: destination)
-                    
-                    // Update progress every 50 files
-                    if index % 50 == 0 {
-                        let progressValue = 0.15 + (0.20 * Double(index) / Double(totalMedia))
-                        await MainActor.run {
-                            progress?("Copying media \(index)/\(totalMedia)...", progressValue)
+                let mediaChunkSize = 50
+                let chunks = stride(from: 0, to: totalMedia, by: mediaChunkSize).map { start in
+                    Array(mediaFiles[start..<min(start + mediaChunkSize, totalMedia)])
+                }
+                
+                var copiedCount = 0
+                for (index, chunk) in chunks.enumerated() {
+                    await withTaskGroup(of: Void.self) { group in
+                        for file in chunk {
+                            group.addTask {
+                                let dest = mediaDir.appendingPathComponent(file.lastPathComponent)
+                                try? FileManager.default.copyItem(at: file, to: dest)
+                            }
                         }
+                    }
+                    
+                    copiedCount += chunk.count
+                    let progressValue = 0.15 + (0.15 * Double(copiedCount) / Double(totalMedia))
+                    await MainActor.run {
+                        progress?("Copying media \(copiedCount)/\(totalMedia)...", progressValue)
                     }
                 }
                 
                 mediaFolderPath = mediaDir.path
             }
             
+            // Parse chat file
             await MainActor.run {
                 progress?("Parsing chat...", 0.35)
             }
             
-            // Parse the chat file
             let txtFile = txtFiles.first!
             let fileName = txtFile.deletingPathExtension().lastPathComponent
             
             let content = try String(contentsOf: txtFile, encoding: .utf8)
-            let messages = parser.parse(from: content)
-            let messageCount = messages.count
+            let parser = self.parser
+            let messages = await Task.detached(priority: .high) {
+                parser.parse(from: content)
+            }.value
             
             guard !messages.isEmpty else {
-                throw ImportError.parseError("No valid messages found in file")
+                throw ImportError.parseError("No valid messages found")
             }
             
             await MainActor.run {
-                progress?("Processing \(messageCount) messages...", 0.40)
+                progress?("Processing \(messages.count) messages...", 0.40)
             }
             
-            // Count participants
+            // Process messages
             var participantCounts: [String: Int] = [:]
-            for message in messages {
-                if !message.sender.isEmpty {
-                    participantCounts[message.sender, default: 0] += 1
-                }
-            }
-            
-            // Convert to parsed format
             let messageData = messages.map { msg -> ParsedMessage in
+                if !msg.sender.isEmpty {
+                    participantCounts[msg.sender, default: 0] += 1
+                }
                 let type = ImportService.detectMessageType(content: msg.content, sender: msg.sender)
                 return ParsedMessage(
                     timestamp: msg.timestamp,
@@ -246,19 +243,16 @@ final class ImportService {
     
     private func getAllFilesRecursively(at url: URL) throws -> [URL] {
         var files: [URL] = []
-        let fileManager = FileManager.default
-        
-        if let enumerator = fileManager.enumerator(at: url, includingPropertiesForKeys: nil) {
+        if let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil) {
             for case let fileURL as URL in enumerator {
                 var isDirectory: ObjCBool = false
-                if fileManager.fileExists(atPath: fileURL.path, isDirectory: &isDirectory) {
+                if FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDirectory) {
                     if !isDirectory.boolValue {
                         files.append(fileURL)
                     }
                 }
             }
         }
-        
         return files
     }
     
@@ -284,7 +278,7 @@ final class ImportService {
 
 extension ParsedConversationData {
     @MainActor
-    func createConversation(in modelContext: ModelContext, progressHandler: ((String, Double) -> Void)? = nil) -> Conversation {
+    func createConversation(in modelContext: ModelContext, progress: ((String, Double) -> Void)? = nil) -> Conversation {
         let conversation = Conversation(title: title, mediaFolderPath: mediaFolderPath)
         modelContext.insert(conversation)
         
@@ -295,10 +289,12 @@ extension ParsedConversationData {
             conversation.participants.append(participant)
         }
         
-        progressHandler?("Creating \(messages.count) messages...", 0.60)
+        progress?("Creating \(messages.count) messages...", 0.55)
         
-        // Create messages with progress updates
+        // Create messages in batches
         let totalMessages = messages.count
+        let batchSize = 1000
+        
         for (index, msgData) in messages.enumerated() {
             let message = Message(
                 timestamp: msgData.timestamp,
@@ -309,14 +305,14 @@ extension ParsedConversationData {
             message.conversation = conversation
             conversation.messages.append(message)
             
-            // Update progress every 1000 messages
-            if index % 1000 == 0 && index > 0 {
-                let progress = 0.60 + (0.35 * Double(index) / Double(totalMessages))
-                progressHandler?("Creating messages \(index)/\(totalMessages)...", progress)
+            // Update progress every batch
+            if (index + 1) % batchSize == 0 {
+                let progressValue = 0.55 + (0.35 * Double(index + 1) / Double(totalMessages))
+                progress?("Creating messages \(index + 1)/\(totalMessages)...", progressValue)
             }
         }
         
-        progressHandler?("Saving...", 0.95)
+        progress?("Saving...", 0.95)
         
         do {
             try modelContext.save()
