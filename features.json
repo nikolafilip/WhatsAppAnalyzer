@@ -1,0 +1,347 @@
+{
+  "project_name": "WhatsApp Conversation Analyzer for macOS",
+  "version": "MVP 1.0",
+  "description": "A native macOS app that analyzes WhatsApp chat exports and displays interactive dashboards",
+  "tech_stack": {
+    "framework": "SwiftUI",
+    "minimum_macos": "13.0",
+    "language": "Swift 5.9+",
+    "persistence": "SwiftData",
+    "charts": "Swift Charts"
+  },
+  "features": [
+    {
+      "id": "F01",
+      "category": "setup",
+      "priority": "critical",
+      "description": "Initialize Xcode project with proper structure",
+      "acceptance_criteria": [
+        "Xcode project created with macOS App template",
+        "Deployment target set to macOS 13.0",
+        "SwiftData capability enabled",
+        "Project builds without errors"
+      ],
+      "steps": [
+        "Create new macOS App project named 'WhatsAppAnalyzer'",
+        "Set minimum deployment target to macOS 13.0",
+        "Enable SwiftData in project capabilities",
+        "Verify project compiles successfully"
+      ],
+      "passes": false,
+      "dependencies": []
+    },
+    {
+      "id": "F02",
+      "category": "data_models",
+      "priority": "critical",
+      "description": "Create SwiftData models for Conversation, Message, and Participant",
+      "acceptance_criteria": [
+        "Conversation model with properties: id, title, participants, messages, importDate",
+        "Message model with properties: id, timestamp, sender, content, messageType",
+        "Participant model with properties: id, name, messageCount",
+        "Models properly annotated with @Model macro"
+      ],
+      "steps": [
+        "Create Core/Models/ directory structure",
+        "Implement Conversation.swift model",
+        "Implement Message.swift model",
+        "Implement Participant.swift model",
+        "Verify models compile and SwiftData schema is valid"
+      ],
+      "passes": false,
+      "dependencies": ["F01"]
+    },
+    {
+      "id": "F03",
+      "category": "parser",
+      "priority": "critical",
+      "description": "Implement WhatsApp TXT export parser",
+      "acceptance_criteria": [
+        "Parser correctly identifies message boundaries",
+        "Extracts timestamp, sender, and content from standard format: [DD/MM/YY, HH:MM:SS] Sender: Message",
+        "Handles multiline messages",
+        "Handles media messages (marked as <Media omitted>)",
+        "Handles system messages",
+        "Gracefully handles malformed lines"
+      ],
+      "steps": [
+        "Create WhatsAppParser.swift in Core/Services/",
+        "Implement line-by-line parsing logic",
+        "Handle date format variations",
+        "Handle multiline message continuation",
+        "Create test sample data",
+        "Verify parser works with sample data"
+      ],
+      "passes": false,
+      "dependencies": ["F02"]
+    },
+    {
+      "id": "F04",
+      "category": "import",
+      "priority": "critical",
+      "description": "Implement file import service for TXT and ZIP files",
+      "acceptance_criteria": [
+        "Can select and import .txt files",
+        "Can select and import .zip files (extracts and parses txt inside)",
+        "Shows import progress",
+        "Saves parsed data to SwiftData",
+        "Handles errors gracefully with user feedback"
+      ],
+      "steps": [
+        "Create ImportService.swift",
+        "Implement file picker for .txt and .zip",
+        "Integrate with WhatsAppParser",
+        "Implement ZIP extraction using ZIPFoundation or similar",
+        "Add progress tracking",
+        "Add error handling and user alerts"
+      ],
+      "passes": false,
+      "dependencies": ["F03"]
+    },
+    {
+      "id": "F05",
+      "category": "analytics",
+      "priority": "high",
+      "description": "Build analytics calculation engine",
+      "acceptance_criteria": [
+        "Calculate total message count",
+        "Calculate messages per participant",
+        "Calculate message frequency by day/week/month",
+        "Calculate most active hours",
+        "Calculate word count statistics",
+        "Calculate emoji usage statistics"
+      ],
+      "steps": [
+        "Create AnalyticsEngine.swift",
+        "Implement message counting",
+        "Implement participant statistics",
+        "Implement temporal analysis (hourly, daily patterns)",
+        "Implement content analysis (words, emojis)",
+        "Test with sample conversation data"
+      ],
+      "passes": false,
+      "dependencies": ["F02"]
+    },
+    {
+      "id": "F06",
+      "category": "ui",
+      "priority": "high",
+      "description": "Create main UI with sidebar navigation",
+      "acceptance_criteria": [
+        "Sidebar with navigation items: Import, Dashboard, Analytics, Export",
+        "NavigationSplitView layout",
+        "Proper macOS window styling",
+        "Toolbar with import button"
+      ],
+      "steps": [
+        "Create main ContentView with NavigationSplitView",
+        "Implement sidebar with navigation items",
+        "Create placeholder views for each section",
+        "Add toolbar with import button",
+        "Style according to macOS Human Interface Guidelines"
+      ],
+      "passes": false,
+      "dependencies": ["F01"]
+    },
+    {
+      "id": "F07",
+      "category": "ui",
+      "priority": "high",
+      "description": "Build Dashboard view with overview cards",
+      "acceptance_criteria": [
+        "Shows total messages card",
+        "Shows participant count card",
+        "Shows date range card",
+        "Shows media count card",
+        "Cards are visually appealing and informative"
+      ],
+      "steps": [
+        "Create DashboardView.swift",
+        "Create reusable StatCard component",
+        "Integrate with AnalyticsEngine",
+        "Display overview statistics",
+        "Add proper spacing and styling"
+      ],
+      "passes": false,
+      "dependencies": ["F05", "F06"]
+    },
+    {
+      "id": "F08",
+      "category": "ui",
+      "priority": "high",
+      "description": "Create Activity Charts view with Swift Charts",
+      "acceptance_criteria": [
+        "Bar chart showing messages per day",
+        "Line chart showing message trends over time",
+        "Heatmap or bar chart showing most active hours",
+        "Charts are interactive and scrollable",
+        "Time period filters (7 days, 30 days, all time)"
+      ],
+      "steps": [
+        "Create ActivityChartsView.swift",
+        "Implement daily message count chart",
+        "Implement hourly activity chart",
+        "Add time period selector",
+        "Ensure charts update when conversation changes"
+      ],
+      "passes": false,
+      "dependencies": ["F05", "F06"]
+    },
+    {
+      "id": "F09",
+      "category": "ui",
+      "priority": "medium",
+      "description": "Create Participant Statistics view",
+      "acceptance_criteria": [
+        "List of all participants",
+        "Message count per participant",
+        "Percentage of total messages",
+        "Visual representation (bar chart or pie chart)"
+      ],
+      "steps": [
+        "Create ParticipantsView.swift",
+        "Create participant list with statistics",
+        "Add chart showing participant activity",
+        "Make it sortable/filterable"
+      ],
+      "passes": false,
+      "dependencies": ["F05", "F06"]
+    },
+    {
+      "id": "F10",
+      "category": "features",
+      "priority": "medium",
+      "description": "Implement conversation list and selection",
+      "acceptance_criteria": [
+        "Shows list of imported conversations",
+        "Can select a conversation to view analytics",
+        "Can delete conversations",
+        "Persists across app restarts"
+      ],
+      "steps": [
+        "Create ConversationListView",
+        "Integrate with SwiftData",
+        "Add conversation selection logic",
+        "Implement delete functionality",
+        "Add conversation metadata display"
+      ],
+      "passes": false,
+      "dependencies": ["F04", "F06"]
+    },
+    {
+      "id": "F11",
+      "category": "export",
+      "priority": "low",
+      "description": "Implement export functionality for JSON and PDF",
+      "acceptance_criteria": [
+        "Can export analytics as JSON file",
+        "Can export dashboard as PDF",
+        "Export includes all visible statistics",
+        "File picker for save location"
+      ],
+      "steps": [
+        "Create ExportService.swift",
+        "Implement JSON export",
+        "Implement PDF generation using PDFKit",
+        "Add export buttons to UI",
+        "Test exports with real data"
+      ],
+      "passes": false,
+      "dependencies": ["F07"]
+    },
+    {
+      "id": "F12",
+      "category": "testing",
+      "priority": "high",
+      "description": "Create test sample data and verify end-to-end flow",
+      "acceptance_criteria": [
+        "Sample WhatsApp export files created",
+        "Can import sample data successfully",
+        "Analytics calculate correctly",
+        "UI displays data properly",
+        "No crashes or errors during normal usage"
+      ],
+      "steps": [
+        "Create sample test data files in Tests/Resources/",
+        "Create sample1.txt with 100 messages",
+        "Create sample2.txt with multiline messages",
+        "Create sample3.zip with media references",
+        "Test complete import and analytics flow",
+        "Verify calculations are correct"
+      ],
+      "passes": false,
+      "dependencies": ["F04", "F05"]
+    },
+    {
+      "id": "F13",
+      "category": "polish",
+      "priority": "medium",
+      "description": "Add app icon, app name, and basic styling",
+      "acceptance_criteria": [
+        "App has proper display name 'WhatsApp Analyzer'",
+        "App has icon in Assets.xcassets",
+        "Consistent color scheme throughout",
+        "Proper window title and toolbar",
+        "About dialog with app info"
+      ],
+      "steps": [
+        "Configure app name in Info.plist",
+        "Add app icon to Assets.xcassets",
+        "Define color scheme",
+        "Style all views consistently",
+        "Create About view"
+      ],
+      "passes": false,
+      "dependencies": ["F06"]
+    },
+    {
+      "id": "F14",
+      "category": "polish",
+      "priority": "low",
+      "description": "Add error handling and user feedback",
+      "acceptance_criteria": [
+        "Import errors show user-friendly alerts",
+        "Progress indicators for long operations",
+        "Empty states for when no conversations imported",
+        "Helpful tooltips and hints"
+      ],
+      "steps": [
+        "Add error alerts for import failures",
+        "Add progress views for import",
+        "Create empty state views",
+        "Add helpful text and tooltips"
+      ],
+      "passes": false,
+      "dependencies": ["F04"]
+    },
+    {
+      "id": "F15",
+      "category": "documentation",
+      "priority": "low",
+      "description": "Create README and usage documentation",
+      "acceptance_criteria": [
+        "README.md with installation instructions",
+        "Usage guide for importing chats",
+        "Feature overview",
+        "Screenshots of the app"
+      ],
+      "steps": [
+        "Write README.md",
+        "Document how to export from WhatsApp",
+        "Document app features",
+        "Add screenshots"
+      ],
+      "passes": false,
+      "dependencies": []
+    }
+  ],
+  "mvp_completion_criteria": [
+    "App can be built and run on macOS 13.0+",
+    "User can import a WhatsApp TXT export file",
+    "Imported data is persisted in SwiftData",
+    "Dashboard shows basic statistics (message count, participants, date range)",
+    "Activity charts display message frequency",
+    "Participant statistics are shown",
+    "App is stable with no critical bugs"
+  ]
+}
