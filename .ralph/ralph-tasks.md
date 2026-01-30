@@ -18,7 +18,7 @@ High Priority Tasks (Core Functionality):
 - [ ] F06: Create main UI with sidebar navigation
 - [ ] F07: Build Dashboard view with overview cards
 - [ ] F08: Create Activity Charts view with Swift Charts
-- [ ] F09: Create Participant Statistics view
+- [x] F09: Create Participant Statistics view
 - [ ] F10: Implement conversation list and selection
 - [ ] F12: Create test sample data and verify end-to-end flow
 
