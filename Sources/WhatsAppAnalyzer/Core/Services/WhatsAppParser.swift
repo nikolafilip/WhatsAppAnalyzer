@@ -113,8 +113,10 @@ class WhatsAppParser {
             
             if trimmedLine.isEmpty { continue }
             
-            // Check if line starts with [ which indicates a new message
-            if trimmedLine.hasPrefix("[") {
+            // Check if line starts with [ (after removing any RTL/LTR marks) which indicates a new message
+            let cleanedLineStart = trimmedLine.replacingOccurrences(of: "\u{200E}", with: "") // Remove LTR mark
+                                           .replacingOccurrences(of: "\u{200F}", with: "") // Remove RTL mark
+            if cleanedLineStart.hasPrefix("[") {
                 // Save previous message if exists
                 if let existingMessage = currentMessage {
                     let message = Message(
@@ -125,8 +127,8 @@ class WhatsAppParser {
                     messages.append(message)
                 }
                 
-                // Parse the new message
-                guard let dateResult = parseDate(from: trimmedLine) else {
+                // Parse the new message using cleaned line (without RTL/LTR marks)
+                guard let dateResult = parseDate(from: cleanedLineStart) else {
                     // This might be a line that starts with [ but isn't a date
                     // Append to current message if exists
                     if currentMessage != nil {
@@ -135,7 +137,7 @@ class WhatsAppParser {
                     continue
                 }
                 
-                if let (sender, content) = extractSenderAndContent(from: trimmedLine, dateEndIndex: dateResult.dateEndIndex) {
+                if let (sender, content) = extractSenderAndContent(from: cleanedLineStart, dateEndIndex: dateResult.dateEndIndex) {
                     currentMessage = (timestamp: dateResult.date, sender: sender, content: [content])
                 } else {
                     currentMessage = nil
