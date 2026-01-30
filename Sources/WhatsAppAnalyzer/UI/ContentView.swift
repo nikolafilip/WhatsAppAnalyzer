@@ -160,6 +160,12 @@ struct DetailView: View {
                             Label("Export", systemImage: "square.and.arrow.up")
                         }
                         .environment(\.selectedConversation, conversation)
+                    
+                    MediaViewer()
+                        .tabItem {
+                            Label("Media", systemImage: "photo.on.rectangle")
+                        }
+                        .environment(\.selectedConversation, conversation)
                 }
             } else {
                 WelcomeView(showingImport: $showingImport)

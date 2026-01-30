@@ -14,6 +14,7 @@ struct ParsedConversationData: Sendable {
     let title: String
     let messages: [ParsedMessage]
     let participants: [String: Int]  // name -> message count
+    let mediaFolderPath: String?
 }
 
 // MARK: - Import Service
@@ -103,7 +104,8 @@ class ImportService {
                 return ParsedConversationData(
                     title: fileName,
                     messages: messageData,
-                    participants: participantCounts
+                    participants: participantCounts,
+                    mediaFolderPath: nil
                 )
             } catch {
                 if error is ImportError {
@@ -161,16 +163,39 @@ class ImportService {
                 throw ImportError.zipExtractionError("Multiple TXT files found. Expected exactly one.")
             }
             
-            // Count media files
+            // Find media files
             let mediaFiles = allFiles.filter { file in
                 let ext = file.pathExtension.lowercased()
-                return ["jpg", "jpeg", "png", "gif", "webp", "mp4", "mov", "opus", "m4a"].contains(ext)
+                return ["jpg", "jpeg", "png", "gif", "webp", "mp4", "mov"].contains(ext)
             }
             
             reportProgress(message: "Found \(mediaFiles.count) media files...", percentage: 0.4)
             
+            // Copy media files to persistent storage
+            var mediaFolderPath: String? = nil
+            if !mediaFiles.isEmpty {
+                let documentsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+                let mediaDir = documentsDir.appendingPathComponent("WhatsAppAnalyzer/Media").appendingPathComponent(UUID().uuidString)
+                try FileManager.default.createDirectory(at: mediaDir, withIntermediateDirectories: true)
+                
+                for file in mediaFiles {
+                    let destination = mediaDir.appendingPathComponent(file.lastPathComponent)
+                    try FileManager.default.copyItem(at: file, to: destination)
+                }
+                mediaFolderPath = mediaDir.path
+                reportProgress(message: "Copied \(mediaFiles.count) media files...", percentage: 0.5)
+            }
+            
             let txtFile = txtFiles.first!
-            return try await importTXTFile(from: txtFile)
+            let parsedData = try await importTXTFile(from: txtFile)
+            
+            // Return with media folder path
+            return ParsedConversationData(
+                title: parsedData.title,
+                messages: parsedData.messages,
+                participants: parsedData.participants,
+                mediaFolderPath: mediaFolderPath
+            )
             
         } catch {
             try? FileManager.default.removeItem(at: tempDir)
@@ -208,7 +233,7 @@ class ImportService {
 extension ParsedConversationData {
     @MainActor
     func createConversation(in modelContext: ModelContext) -> Conversation {
-        let conversation = Conversation(title: title)
+        let conversation = Conversation(title: title, mediaFolderPath: mediaFolderPath)
         modelContext.insert(conversation)
         
         // Create participants

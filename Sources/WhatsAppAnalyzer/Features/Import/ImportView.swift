@@ -6,6 +6,7 @@ struct ImportView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = ImportViewModel()
+    @State private var isDragging = false
     
     var body: some View {
         ScrollView {
@@ -85,13 +86,13 @@ struct ImportView: View {
             // Drop zone
             Button(action: { viewModel.showFilePicker() }) {
                 VStack(spacing: AppSpacing.md) {
-                    Image(systemName: "doc.badge.arrow.up")
+                    Image(systemName: isDragging ? "arrow.down.circle.fill" : "doc.badge.arrow.up")
                         .font(.system(size: 40))
-                        .foregroundColor(AppColors.primary)
+                        .foregroundColor(isDragging ? AppColors.success : AppColors.primary)
                     
-                    Text("Click to select file")
+                    Text(isDragging ? "Drop file here" : "Click to select file")
                         .font(AppFonts.headline)
-                        .foregroundColor(AppColors.primaryText)
+                        .foregroundColor(isDragging ? AppColors.success : AppColors.primaryText)
                     
                     Text("or drag and drop")
                         .font(AppFonts.caption)
@@ -101,8 +102,9 @@ struct ImportView: View {
                 .padding(AppSpacing.xl)
                 .background(
                     RoundedRectangle(cornerRadius: AppCornerRadius.large)
-                        .stroke(AppColors.primary, style: StrokeStyle(lineWidth: 2, dash: [10]))
-                        .background(AppColors.cardBackground)
+                        .stroke(isDragging ? AppColors.success : AppColors.primary, 
+                                style: isDragging ? StrokeStyle(lineWidth: 3) : StrokeStyle(lineWidth: 2, dash: [10]))
+                        .background(isDragging ? AppColors.success.opacity(0.05) : AppColors.cardBackground)
                 )
             }
             .buttonStyle(.plain)
@@ -112,6 +114,10 @@ struct ImportView: View {
                 allowsMultipleSelection: false
             ) { result in
                 handleFileSelection(result)
+            }
+            .onDrop(of: [UTType.plainText, UTType.zip], isTargeted: $isDragging) { providers in
+                handleDrop(providers: providers)
+                return true
             }
         }
     }
@@ -220,6 +226,40 @@ struct ImportView: View {
             
         case .failure(let error):
             viewModel.showError(message: error.localizedDescription)
+        }
+    }
+    
+    private func handleDrop(providers: [NSItemProvider]) {
+        for provider in providers {
+            provider.loadItem(forTypeIdentifier: UTType.plainText.identifier, options: nil) { item, error in
+                if let url = item as? URL {
+                    Task { @MainActor in
+                        await viewModel.importFile(from: url, modelContext: modelContext)
+                    }
+                    return
+                }
+            }
+            
+            provider.loadItem(forTypeIdentifier: UTType.zip.identifier, options: nil) { item, error in
+                if let url = item as? URL {
+                    Task { @MainActor in
+                        await viewModel.importFile(from: url, modelContext: modelContext)
+                    }
+                    return
+                }
+            }
+            
+            // Try loading as file URL
+            _ = provider.loadObject(ofClass: URL.self) { url, error in
+                if let url = url {
+                    let ext = url.pathExtension.lowercased()
+                    if ext == "txt" || ext == "zip" {
+                        Task { @MainActor in
+                            await viewModel.importFile(from: url, modelContext: modelContext)
+                        }
+                    }
+                }
+            }
         }
     }
 }
