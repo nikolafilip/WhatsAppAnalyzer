@@ -83,6 +83,11 @@ final class WorkingWebSocketManager {
             isConnected = true
             updateState(.connected)
             onConnectionEstablished()
+            
+            // Small delay to ensure connection is stable before starting receive
+            try? await Task.sleep(nanoseconds: 100_000_000) // 100ms
+            
+            print("WorkingWebSocket: Starting receive loop...")
             startReceiveLoop()
         } else {
             print("WorkingWebSocket: ❌ Failed to reach running state")
@@ -145,6 +150,7 @@ final class WorkingWebSocketManager {
     }
     
     func disconnect() {
+        print("WorkingWebSocket: Disconnecting...")
         isRunning = false
         isConnected = false
         receiveTask?.cancel()
@@ -174,19 +180,39 @@ final class WorkingWebSocketManager {
     }
     
     private func startReceiveLoop() {
+        print("WorkingWebSocket: Creating receive task...")
+        
+        // Capture the task reference before entering detached task
+        guard let wsTask = webSocketTask else {
+            print("WorkingWebSocket: ❌ Cannot start receive loop - no webSocketTask")
+            return
+        }
+        
+        let capturedTask = wsTask
+        
         receiveTask = Task.detached { [weak self] in
-            guard let self = self else { return }
+            print("WorkingWebSocket: Receive loop started")
             
-            while await self.checkIsRunning() {
+            while let self = self, await self.checkIsRunning() {
                 do {
-                    guard let task = await self.getTask() else { break }
-                    let message = try await task.receive()
-                    await self.handleMessage(message)
+                    print("WorkingWebSocket: Waiting for message...")
+                    let message = try await capturedTask.receive()
+                    print("WorkingWebSocket: 📨 Message received!")
+                    
+                    await MainActor.run {
+                        self.handleMessage(message)
+                    }
                 } catch {
-                    await self.handleReceiveError(error)
+                    print("WorkingWebSocket: ❌ Receive error: \(error)")
+                    
+                    await MainActor.run {
+                        self.handleReceiveError(error)
+                    }
                     break
                 }
             }
+            
+            print("WorkingWebSocket: Receive loop ended")
         }
     }
     
@@ -194,26 +220,29 @@ final class WorkingWebSocketManager {
         isRunning && isConnected
     }
     
-    private func getTask() -> URLSessionWebSocketTask? {
-        webSocketTask
-    }
-    
     private func handleMessage(_ message: URLSessionWebSocketTask.Message) {
         switch message {
         case .data(let data):
+            print("WorkingWebSocket: Received data (\(data.count) bytes)")
             onMessageReceived(data)
         case .string(let text):
+            print("WorkingWebSocket: Received text (\(text.count) chars)")
             if let data = text.data(using: .utf8) {
                 onMessageReceived(data)
             }
         @unknown default:
-            break
+            print("WorkingWebSocket: Received unknown message type")
         }
     }
     
     private func handleReceiveError(_ error: Error) {
+        print("WorkingWebSocket: Handling receive error - \(error.localizedDescription)")
+        
+        // Only close connection if we're still supposed to be running
         if isRunning {
+            print("WorkingWebSocket: Connection lost due to receive error")
             isConnected = false
+            isRunning = false
             updateState(.failed(error))
             onConnectionClosed(error)
         }
