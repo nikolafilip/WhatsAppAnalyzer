@@ -9,7 +9,7 @@ Critical Priority Tasks (MVP Foundation):
 - [x] F06: Create main UI with sidebar navigation
 - [x] F07: Build Dashboard view with overview cards
 - [x] F08: Create Activity Charts view with Swift Charts
-- [ ] F02: Create SwiftData models for Conversation, Message, and Participant
+- [x] F02: Create SwiftData models for Conversation, Message, and Participant
 - [ ] F03: Implement WhatsApp TXT export parser
 - [ ] F04: Implement file import service for TXT and ZIP files
 

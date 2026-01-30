@@ -126,7 +126,7 @@ class AnalyticsEngine {
             }
         }
         
-        return (emojiCount: emojiCount, mediaCount: mediaCount, deletedCount: deletedCount, systemCount: systemCount)
+        return (emoji: emojiCount, media: mediaCount, deleted: deletedCount, system: systemCount)
     }
     
     private func countEmojis(in text: String) -> Int {

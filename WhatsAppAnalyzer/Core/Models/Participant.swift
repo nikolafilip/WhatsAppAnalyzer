@@ -2,12 +2,9 @@ import Foundation
 import SwiftData
 
 @Model
-final class Participant {
+final class Participant: @unchecked Sendable {
     var name: String
     var messageCount: Int = 0
-    
-    @Relationship(inverse: \Conversation.participants)
-    var conversations: [Conversation] = []
     
     init(name: String) {
         self.name = name

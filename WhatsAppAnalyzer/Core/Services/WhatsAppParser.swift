@@ -107,8 +107,6 @@ class WhatsAppParser {
             if !message.sender.isEmpty {
                 if participants[message.sender] == nil {
                     participants[message.sender] = Participant(name: message.sender)
-                    participants[message.sender]?.conversations.append(conversation)
-                    conversation.participants.append(participants[message.sender]!)
                 }
                 participants[message.sender]?.messageCount += 1
             }

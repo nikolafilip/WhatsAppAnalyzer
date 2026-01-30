@@ -114,7 +114,6 @@ struct DashboardView: View {
             }
         }
         .navigationTitle("Dashboard")
-        .navigationBarTitleDisplayMode(.large)
         .onAppear {
             loadAnalytics()
         }

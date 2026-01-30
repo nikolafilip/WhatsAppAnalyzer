@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-enum MessageType: String, CaseIterable, Codable {
+enum MessageType: String, CaseIterable, Codable, Sendable {
     case text = "text"
     case media = "media"
     case system = "system"
@@ -9,7 +9,7 @@ enum MessageType: String, CaseIterable, Codable {
 }
 
 @Model
-final class Message {
+final class Message: @unchecked Sendable {
     var timestamp: Date
     var sender: String
     var content: String

@@ -85,7 +85,7 @@ struct ConversationRow: View {
             }
             
             HStack {
-                Text("\(conversation.participants.count) participants")
+                Text("\(Set(conversation.messages.map { $0.sender }).count) participants")
                     .font(.caption)
                     .foregroundColor(.secondary)
                 Spacer()
