@@ -129,6 +129,30 @@ struct ImportView: View {
             Text(viewModel.importProgress)
                 .font(AppFonts.caption)
                 .foregroundColor(AppColors.secondaryText)
+            
+            // Progress bar
+            VStack(spacing: AppSpacing.xs) {
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Rectangle()
+                            .fill(AppColors.secondaryBackground)
+                            .frame(height: 8)
+                            .cornerRadius(4)
+                        
+                        Rectangle()
+                            .fill(AppColors.primary)
+                            .frame(width: geometry.size.width * viewModel.progressPercentage, height: 8)
+                            .cornerRadius(4)
+                            .animation(.easeInOut(duration: 0.3), value: viewModel.progressPercentage)
+                    }
+                }
+                .frame(height: 8)
+                
+                Text("\(Int(viewModel.progressPercentage * 100))%")
+                    .font(AppFonts.caption)
+                    .foregroundColor(AppColors.secondaryText)
+            }
+            .frame(maxWidth: 300)
         }
     }
     
@@ -246,6 +270,7 @@ class ImportViewModel: ObservableObject {
     @Published var showSuccess = false
     @Published var errorMessage = ""
     @Published var importProgress = ""
+    @Published var progressPercentage: Double = 0.0
     
     private let importService = ImportService()
     
@@ -263,6 +288,7 @@ class ImportViewModel: ObservableObject {
     func reset() {
         importState = .idle
         importProgress = ""
+        progressPercentage = 0.0
     }
     
     func showError(message: String) {
@@ -273,13 +299,28 @@ class ImportViewModel: ObservableObject {
     
     func importFile(from url: URL, modelContext: ModelContext) async {
         importState = .importing
-        importProgress = "Reading file..."
+        importProgress = "Starting import..."
+        progressPercentage = 0.0
+        
+        // Set up progress handler
+        importService.setProgressHandler { [weak self] message, percentage in
+            Task { @MainActor in
+                self?.importProgress = message
+                self?.progressPercentage = percentage
+            }
+        }
         
         do {
-            let conversation = try await importService.importFile(from: url, modelContext: modelContext)
+            let parsedData = try await importService.importFile(from: url)
             
-            importProgress = "Processing messages..."
-            try await Task.sleep(nanoseconds: 500_000_000) // Brief delay for UX
+            importProgress = "Creating conversation objects..."
+            progressPercentage = 0.9
+            
+            // Create the conversation in the model context
+            let conversation = parsedData.createConversation(in: modelContext)
+            
+            importProgress = "Complete!"
+            progressPercentage = 1.0
             
             importState = .success(conversation)
             showSuccess = true
