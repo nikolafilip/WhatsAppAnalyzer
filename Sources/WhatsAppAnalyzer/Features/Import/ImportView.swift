@@ -312,8 +312,6 @@ class ImportViewModel: ObservableObject {
     @Published var importProgress = ""
     @Published var progressPercentage: Double = 0.0
     
-    private let importService = ImportService()
-    
     enum ImportState {
         case idle
         case importing
@@ -341,6 +339,9 @@ class ImportViewModel: ObservableObject {
         importState = .importing
         importProgress = "Starting import..."
         progressPercentage = 0.0
+        
+        // Create import service locally to avoid sending self across isolation boundaries
+        let importService = ImportService()
         
         // Set up progress handler
         importService.setProgressHandler { [weak self] message, percentage in

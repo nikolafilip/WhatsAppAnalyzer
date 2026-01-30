@@ -1,6 +1,6 @@
 import Foundation
 
-class WhatsAppParser {
+final class WhatsAppParser: Sendable {
     
     enum ParseError: Error, LocalizedError {
         case invalidDateFormat(String)
