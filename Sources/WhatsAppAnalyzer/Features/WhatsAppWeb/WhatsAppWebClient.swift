@@ -8,7 +8,7 @@ final class WhatsAppWebClient: ObservableObject {
     // MARK: - Components
     
     private let webSocket = WorkingWebSocketManager()
-    private let noiseProtocol = NoiseProtocolHandler()
+    private let noiseHandler = WhatsAppNoiseHandler()
     private let qrManager = QRCodePairingManager()
     private let messageHandler = WhatsAppMessageHandler()
     private let sessionManager = SessionManager()
@@ -70,9 +70,9 @@ final class WhatsAppWebClient: ObservableObject {
     private func setupHandlers() {
         // WebSocket handlers
         webSocket.onConnectionEstablished = { [weak self] in
-            self?.log("WebSocket connected")
-            self?.connectionState = .awaitingQRScan
-            self?.generateQRCode()
+            // Connection established is now handled in connect() method
+            // This callback is triggered but we've already sent the handshake
+            self?.log("WebSocket connection established callback")
         }
         
         webSocket.onConnectionClosed = { [weak self] error in
@@ -128,6 +128,9 @@ final class WhatsAppWebClient: ObservableObject {
     
     // MARK: - Connection Management
     
+    private var currentClientId: String?
+    private var currentServerRef: String?
+    
     /// Start connection process
     func connect() async {
         guard connectionState == .disconnected else {
@@ -146,8 +149,33 @@ final class WhatsAppWebClient: ObservableObject {
                 // TODO: Implement session restoration
             }
             
-            // Connect WebSocket
+            // Step 1: Initialize Noise handler and generate ephemeral keys
+            noiseHandler.initialize()
+            log("Noise handler initialized, ephemeral keys generated")
+            
+            // Step 2: Generate client identity
+            let clientId = generateClientId()
+            let serverRef = generateServerRef()
+            currentClientId = clientId
+            currentServerRef = serverRef
+            
+            log("Client ID: \(clientId)")
+            log("Server Ref: \(serverRef)")
+            log("Public Key: \(noiseHandler.getEphemeralPublicKey().base64EncodedString().prefix(20))...")
+            
+            // Step 3: Connect WebSocket
             try await webSocket.connect()
+            log("WebSocket connected successfully")
+            
+            // Step 4: IMMEDIATELY send Noise handshake (must happen within 1 second)
+            log("Sending Noise handshake immediately...")
+            let handshakeMessage = try noiseHandler.createHandshakeMessage(clientId: clientId)
+            try await webSocket.send(data: handshakeMessage)
+            log("✅ Handshake message sent (\(handshakeMessage.count) bytes)")
+            
+            // Step 5: Update state and generate QR code for display
+            connectionState = .awaitingQRScan
+            generateQRCode()
             
         } catch {
             log("Connection failed: \(error.localizedDescription)")
@@ -177,23 +205,26 @@ final class WhatsAppWebClient: ObservableObject {
     // MARK: - Private Methods
     
     private func generateQRCode() {
-        // Generate client identity
-        let clientId = generateClientId()
-        let publicKey = noiseProtocol.getPublicKey()
-        let serverRef = generateServerRef()
+        guard let clientId = currentClientId, let serverRef = currentServerRef else {
+            log("Cannot generate QR code: missing clientId or serverRef")
+            return
+        }
+        
+        let publicKey = noiseHandler.getEphemeralPublicKey()
         
         log("Generating QR code...")
         log("Client ID: \(clientId)")
         log("Public Key: \(publicKey.base64EncodedString().prefix(20))...")
+        log("Server Ref: \(serverRef)")
         
-        // Generate QR code
+        // Generate QR code (server already knows our key from handshake)
         if let qrImage = qrManager.generateQRCode(
             clientId: clientId,
             publicKey: publicKey,
             serverRef: serverRef
         ) {
             qrCodeImage = qrImage
-            log("QR code generated successfully")
+            log("QR code generated successfully (server already has our key from handshake)")
         } else {
             log("Failed to generate QR code")
             connectionState = .failed("QR generation failed")
