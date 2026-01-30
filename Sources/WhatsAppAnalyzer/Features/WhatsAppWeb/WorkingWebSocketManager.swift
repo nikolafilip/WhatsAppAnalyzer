@@ -60,6 +60,7 @@ final class WorkingWebSocketManager {
         
         isRunning = true
         updateState(.connecting)
+        print("WorkingWebSocket: Starting connection to \(serverURL)")
         
         var request = URLRequest(url: serverURL)
         request.setValue("permessage-deflate; client_max_window_bits", 
@@ -69,17 +70,24 @@ final class WorkingWebSocketManager {
         request.setValue("https://web.whatsapp.com", 
                         forHTTPHeaderField: "Origin")
         
+        print("WorkingWebSocket: Creating task...")
         // Create task WITHOUT delegate
         webSocketTask = urlSession.webSocketTask(with: request)
         webSocketTask?.maximumMessageSize = 10 * 1024 * 1024
         
+        let initialState = webSocketTask?.state.rawValue ?? -1
+        print("WorkingWebSocket: Initial state = \(initialState)")
+        
         // Resume task
+        print("WorkingWebSocket: Resuming task...")
         webSocketTask?.resume()
         
         // Poll state until connected or failed
+        print("WorkingWebSocket: Starting poll...")
         let connected = try await pollForConnection()
         
         if connected {
+            print("WorkingWebSocket: Connected successfully!")
             isConnected = true
             updateState(.connected)
             onConnectionEstablished()
@@ -87,6 +95,7 @@ final class WorkingWebSocketManager {
             // Start receive loop
             startReceiveLoop()
         } else {
+            print("WorkingWebSocket: Connection failed after polling")
             throw WorkingWebSocketError.connectionFailed
         }
     }
@@ -94,21 +103,32 @@ final class WorkingWebSocketManager {
     /// Poll task state until connected or timeout
     private func pollForConnection(timeout: TimeInterval = 10) async throws -> Bool {
         let startTime = Date()
+        var lastLoggedState = -1
         
         while Date().timeIntervalSince(startTime) < timeout {
             if let task = webSocketTask {
-                // Check state
-                if task.state == .completed {
-                    // State 3 = running/connected
-                    print("WebSocket: Connected (state 3)")
+                let currentState = task.state
+                let stateRaw = currentState.rawValue
+                
+                // Log state changes
+                if stateRaw != lastLoggedState {
+                    print("WorkingWebSocket: State changed to \(stateRaw) (after \(String(format: "%.1f", Date().timeIntervalSince(startTime)))s)")
+                    lastLoggedState = stateRaw
+                }
+                
+                // Check state - state 3 (.suspended) means running for WebSocket tasks
+                if currentState == .suspended {
+                    print("WorkingWebSocket: Connected! (state .suspended = 3)")
                     return true
                 }
                 
-                if task.state == .completed || task.state == .canceling {
-                    // Failed
-                    print("WebSocket: Failed (state \(task.state.rawValue))")
+                if currentState == .completed || currentState == .canceling {
+                    print("WorkingWebSocket: Failed (state \(stateRaw) = \(String(describing: currentState)))")
                     return false
                 }
+            } else {
+                print("WorkingWebSocket: Task is nil!")
+                return false
             }
             
             // Wait 100ms before checking again
@@ -116,7 +136,7 @@ final class WorkingWebSocketManager {
         }
         
         // Timeout
-        print("WebSocket: Connection timeout")
+        print("WorkingWebSocket: Connection timeout after \(timeout)s")
         return false
     }
     
