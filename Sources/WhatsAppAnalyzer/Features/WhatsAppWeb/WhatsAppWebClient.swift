@@ -170,8 +170,18 @@ final class WhatsAppWebClient: ObservableObject {
             // Step 4: IMMEDIATELY send Noise handshake (must happen within 1 second)
             log("Sending Noise handshake immediately...")
             let handshakeMessage = try noiseHandler.createHandshakeMessage(clientId: clientId)
+            
+            // Debug: log the bytes
+            let hexString = handshakeMessage.map { String(format: "%02x", $0) }.joined(separator: " ")
+            log("Handshake hex: \(hexString)")
+            log("First 10 bytes: \(Array(handshakeMessage.prefix(10)))")
+            
             try await webSocket.send(data: handshakeMessage)
             log("✅ Handshake message sent (\(handshakeMessage.count) bytes)")
+            
+            // Small delay to see if server responds
+            try? await Task.sleep(nanoseconds: 500_000_000) // 500ms
+            log("After send delay - checking if still connected...")
             
             // Step 5: Update state and generate QR code for display
             connectionState = .awaitingQRScan
