@@ -23,7 +23,7 @@ High Priority Tasks (Core Functionality):
 - [x] F12: Create test sample data and verify end-to-end flow
 
 Medium Priority Tasks (Polish):
-- [ ] F11: Implement export functionality for JSON and PDF
+- [x] F11: Implement export functionality for JSON and PDF
 - [ ] F13: Add app icon, app name, and basic styling
 - [ ] F14: Add error handling and user feedback
 

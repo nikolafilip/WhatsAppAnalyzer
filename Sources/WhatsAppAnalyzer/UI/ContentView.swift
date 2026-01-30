@@ -123,6 +123,12 @@ struct DetailView: View {
                             Label("Participants", systemImage: "person.2.fill")
                         }
                         .environment(\.selectedConversation, conversation)
+                    
+                    ExportView()
+                        .tabItem {
+                            Label("Export", systemImage: "square.and.arrow.up")
+                        }
+                        .environment(\.selectedConversation, conversation)
                 }
             } else {
                 WelcomeView(showingImport: $showingImport)
