@@ -43,16 +43,25 @@ WhatsAppAnalyzer/
 
 Read the features.json file to see the complete list of MVP features. Work through features in order of priority (critical first, then high, then medium, then low). 
 
-**CRITICAL RULES:**
+**CRITICAL RULES - FOLLOW EXACTLY:**
 1. ONLY modify files in the project directory - DO NOT modify features.json
-2. After implementing a feature, verify it works by:
-   - Building the project (cmd+B in Xcode or `xcodebuild`)
-   - Testing the functionality
-   - Marking the feature complete ONLY in your response
-3. If build fails or tests fail, fix the issues before moving on
-4. Always write clean, well-documented Swift code
-5. Follow SwiftUI and SwiftData best practices
-6. Handle errors gracefully with appropriate user feedback
+2. **INCREMENTAL DEVELOPMENT MANDATORY**: Build and verify after EVERY change
+   - Create/modify ONE file or small group of related files
+   - Run `xcodebuild` immediately to verify it compiles
+   - Fix any errors before proceeding
+   - Never create multiple files without building in between
+3. **DO NOT create .xcodeproj files manually** - they require precise UUIDs that are nearly impossible to generate correctly
+   - Instead: Create source files in proper directory structure
+   - If no project exists, use Xcode GUI or `swift package init` to create one
+4. After implementing a feature:
+   - Build the project (`xcodebuild` or cmd+B in Xcode)
+   - Verify compilation succeeds with zero errors
+   - Test the functionality
+   - Mark the feature complete ONLY in your response
+5. If build fails, STOP and fix immediately before any new work
+6. Always write clean, well-documented Swift code
+7. Follow SwiftUI and SwiftData best practices
+8. Handle errors gracefully with appropriate user feedback
 
 ## WhatsApp Export Format to Parse
 
@@ -68,14 +77,48 @@ Handle these variations:
 - System messages: no sender name
 - Deleted messages: "This message was deleted"
 
+## Project Initialization (F01)
+
+**DO NOT manually create .xcodeproj files** - the internal format requires precise UUIDs and is extremely error-prone.
+
+Instead, choose ONE of these approaches:
+1. **Recommended**: Use Swift Package Manager
+   - Run: `swift package init --type executable --name WhatsAppAnalyzer`
+   - Modify Package.swift to add macOS platform and dependencies
+   - Build with: `swift build`
+
+2. **Alternative**: Create project via Xcode GUI manually, then Ralph adds source files
+   - If choosing this, Ralph should only create/modify .swift files, not the .xcodeproj
+
+3. **Hybrid**: Create a minimal working project structure first:
+   - Start with just App/ main entry point and one model
+   - Verify it builds
+   - Add features incrementally
+
 ## Development Approach
+
+**INCREMENTAL BUILD MANDATORY - NO EXCEPTIONS:**
 
 For each feature:
 1. Read the feature specification in features.json
-2. Create/modify necessary Swift files
-3. Build and verify compilation
-4. Test the functionality
-5. Move to next feature when complete
+2. Plan the minimal set of files needed (1-3 files max)
+3. **Create/modify files ONE AT A TIME**
+4. **After EACH file: run `xcodebuild` or `swift build`**
+5. **If build fails: fix immediately, do not continue**
+6. Only when build succeeds: move to next file/feature
+7. Test the functionality
+8. Move to next feature when complete
+
+**ANTI-PATTERN TO AVOID:**
+- ❌ Creating 15 Swift files at once, then trying to build
+- ❌ Hand-crafting .pbxproj files with made-up UUIDs
+- ❌ Assuming code works without building
+
+**CORRECT PATTERN:**
+- ✅ Create App entry point → build → verify
+- ✅ Add one model → build → verify
+- ✅ Add one service → build → verify
+- ✅ Continue incrementally
 
 ## Current Status Check
 
