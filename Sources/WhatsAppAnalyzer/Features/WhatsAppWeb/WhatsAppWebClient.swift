@@ -7,7 +7,7 @@ import Combine
 final class WhatsAppWebClient: ObservableObject {
     // MARK: - Components
     
-    private let webSocket = WhatsAppWebSocketManager()
+    private let webSocket = WorkingWebSocketManager()
     private let noiseProtocol = NoiseProtocolHandler()
     private let qrManager = QRCodePairingManager()
     private let messageHandler = WhatsAppMessageHandler()
@@ -70,30 +70,24 @@ final class WhatsAppWebClient: ObservableObject {
     private func setupHandlers() {
         // WebSocket handlers
         webSocket.onConnectionEstablished = { [weak self] in
-            Task { @MainActor in
-                self?.log("WebSocket connected")
-                self?.connectionState = .awaitingQRScan
-                self?.generateQRCode()
-            }
+            self?.log("WebSocket connected")
+            self?.connectionState = .awaitingQRScan
+            self?.generateQRCode()
         }
         
         webSocket.onConnectionClosed = { [weak self] error in
-            Task { @MainActor in
-                if let error = error {
-                    self?.log("Connection closed: \(error.localizedDescription)")
-                    self?.connectionState = .failed(error.localizedDescription)
-                } else {
-                    self?.log("Connection closed normally")
-                    self?.connectionState = .disconnected
-                }
-                self?.isAuthenticated = false
+            if let error = error {
+                self?.log("Connection closed: \(error.localizedDescription)")
+                self?.connectionState = .failed(error.localizedDescription)
+            } else {
+                self?.log("Connection closed normally")
+                self?.connectionState = .disconnected
             }
+            self?.isAuthenticated = false
         }
         
         webSocket.onMessageReceived = { [weak self] data in
-            Task { [weak self] in
-                self?.handleIncomingMessage(data)
-            }
+            self?.handleIncomingMessage(data)
         }
         
         // QR Manager handlers
