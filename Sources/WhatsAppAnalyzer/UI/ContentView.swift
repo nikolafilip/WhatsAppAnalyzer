@@ -157,7 +157,15 @@ struct NavigationList: View {
                     Label("Simple WS Test", systemImage: "antenna.radiowaves.left.and.right")
                 }
                 .buttonStyle(.plain)
-                
+
+                Button(action: {
+                    selectedMenuItem = "delegatetest"
+                    selectedConversation = nil
+                }) {
+                    Label("Delegate Test", systemImage: "antenna.radiowaves.left.and.right.circle")
+                }
+                .buttonStyle(.plain)
+
                 Button(action: {
                     selectedMenuItem = "whatsappweb"
                     selectedConversation = nil
@@ -241,6 +249,8 @@ struct DetailView: View {
                 ConnectionDiagnosticsView()
             } else if selectedMenuItem == "simpletest" {
                 SimpleWebSocketTestView()
+            } else if selectedMenuItem == "delegatetest" {
+                DelegateWebSocketTestView()
             } else if selectedMenuItem == "whatsappweb" {
                 WhatsAppWebAuthView()
             } else if let conversation = selectedConversation {
