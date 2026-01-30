@@ -69,25 +69,28 @@ final class WhatsAppNoiseHandler {
     }
     
     /// Create the initial handshake message
-    /// This is sent after QR code is scanned
+    /// WhatsApp protocol: ["WA"][version major][version minor][ephemeralPublicKey][clientId]
     func createHandshakeMessage(clientId: String) throws -> Data {
         guard state == .uninitialized else {
             throw NoiseError.invalidHandshakeState
         }
         
-        // Build handshake payload
-        // Structure: [ephemeralPublicKey][clientId.length][clientId]
         var message = Data()
+        
+        // WhatsApp protocol header: "WA" + version
+        message.append(contentsOf: "WA".utf8)
+        message.append(6) // Major version
+        message.append(3) // Minor version
+        
+        // Ephemeral public key (32 bytes for Curve25519)
         message.append(ephemeralPublicKey)
         
-        // Add client ID length as 8-byte big-endian
+        // Client ID (base64, variable length)
         let clientIdData = clientId.data(using: .utf8)!
-        var length = UInt64(clientIdData.count).bigEndian
-        message.append(contentsOf: withUnsafeBytes(of: &length) { Array($0) })
         message.append(clientIdData)
         
         state = .initiated
-        print("WhatsAppNoise: Created handshake message")
+        print("WhatsAppNoise: Created handshake message (\(message.count) bytes)")
         
         return message
     }
