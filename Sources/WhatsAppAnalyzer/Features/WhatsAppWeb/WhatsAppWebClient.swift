@@ -1,16 +1,31 @@
 import Foundation
+import SwiftUI
 import Combine
 
-/// Main coordinator for WhatsApp Web connection
-/// Manages WebSocket connection, Noise encryption, and authentication
+/// Integrated WhatsApp Web client - wires all components together
 @MainActor
-class WhatsAppWebClient: ObservableObject {
+final class WhatsAppWebClient: ObservableObject {
+    // MARK: - Components
     
-    // MARK: - Types
+    private let webSocket = WhatsAppWebSocketManager()
+    private let noiseProtocol = NoiseProtocolHandler()
+    private let qrManager = QRCodePairingManager()
+    private let messageHandler = WhatsAppMessageHandler()
+    private let sessionManager = SessionManager()
+    private let keepAlive = KeepAliveManager()
     
-    enum ConnectionState: Equatable, CustomStringConvertible {
+    // MARK: - Published State
+    
+    @Published var connectionState: ConnectionState = .disconnected
+    @Published var qrCodeImage: NSImage?
+    @Published var lastError: String?
+    @Published var messages: [String] = []
+    @Published var isAuthenticated = false
+    
+    enum ConnectionState: Equatable {
         case disconnected
         case connecting
+        case awaitingQRScan
         case authenticating
         case connected
         case failed(String)
@@ -21,8 +36,10 @@ class WhatsAppWebClient: ObservableObject {
                 return "Disconnected"
             case .connecting:
                 return "Connecting..."
+            case .awaitingQRScan:
+                return "Scan QR code with your phone"
             case .authenticating:
-                return "Waiting for QR scan..."
+                return "Authenticating..."
             case .connected:
                 return "Connected"
             case .failed(let reason):
@@ -30,251 +47,377 @@ class WhatsAppWebClient: ObservableObject {
             }
         }
         
-        static func == (lhs: ConnectionState, rhs: ConnectionState) -> Bool {
-            switch (lhs, rhs) {
-            case (.disconnected, .disconnected),
-                 (.connecting, .connecting),
-                 (.authenticating, .authenticating),
-                 (.connected, .connected):
-                return true
-            case (.failed(let lhsReason), .failed(let rhsReason)):
-                return lhsReason == rhsReason
-            default:
-                return false
-            }
-        }
-    }
-    
-    enum ClientError: LocalizedError {
-        case alreadyConnected
-        case connectionFailed
-        case authenticationFailed
-        case encryptionFailed
-        
-        var errorDescription: String? {
+        var color: Color {
             switch self {
-            case .alreadyConnected:
-                return "Already connected"
-            case .connectionFailed:
-                return "Failed to establish connection"
-            case .authenticationFailed:
-                return "Authentication failed"
-            case .encryptionFailed:
-                return "Encryption operation failed"
+            case .disconnected:
+                return .gray
+            case .connecting, .awaitingQRScan, .authenticating:
+                return .orange
+            case .connected:
+                return .green
+            case .failed:
+                return .red
             }
         }
     }
-    
-    // MARK: - Properties
-    
-    @Published private(set) var connectionState: ConnectionState = .disconnected
-    @Published private(set) var qrCodeData: Data?
-    @Published private(set) var lastError: Error?
-    
-    private let webSocketManager: WhatsAppWebSocketManager
-    private let noiseHandler: NoiseProtocolHandler
-    
-    private var cancellables = Set<AnyCancellable>()
-    private var messageBuffer: [Data] = []
     
     // MARK: - Initialization
     
     init() {
-        self.webSocketManager = WhatsAppWebSocketManager()
-        self.noiseHandler = NoiseProtocolHandler()
-        setupBindings()
+        setupHandlers()
     }
     
-    // MARK: - Public Methods
-    
-    /// Connect to WhatsApp Web
-    func connect() async {
-        guard connectionState == .disconnected else {
-            lastError = ClientError.alreadyConnected
-            return
-        }
-        
-        connectionState = .connecting
-        
-        do {
-            // Initialize Noise protocol
-            try noiseHandler.setup()
-            print("WhatsAppWebClient: Noise protocol initialized")
-            
-            // Establish WebSocket connection
-            try await webSocketManager.connect()
-            print("WhatsAppWebClient: WebSocket connected")
-            
-            // Phase 2: Send handshake message
-            // For now, move to authenticating state
-            connectionState = .authenticating
-            print("WhatsAppWebClient: Waiting for authentication")
-            
-            // Phase 2: Handle QR code generation and scanning
-            await handleAuthentication()
-            
-        } catch {
-            connectionState = .failed(error.localizedDescription)
-            lastError = error
-            print("WhatsAppWebClient: Connection failed - \(error)")
-        }
-    }
-    
-    /// Disconnect from WhatsApp Web
-    func disconnect() {
-        webSocketManager.disconnect()
-        noiseHandler.reset()
-        qrCodeData = nil
-        connectionState = .disconnected
-        messageBuffer.removeAll()
-        print("WhatsAppWebClient: Disconnected")
-    }
-    
-    /// Send a message to WhatsApp servers
-    /// - Parameter data: Raw message data
-    func sendMessage(_ data: Data) async throws {
-        guard connectionState == .connected else {
-            throw ClientError.connectionFailed
-        }
-        
-        // Phase 2: Encrypt message before sending
-        let encrypted = try noiseHandler.encrypt(data)
-        try await webSocketManager.send(data: encrypted)
-    }
-    
-    /// Send a text message to WhatsApp servers
-    /// - Parameter text: Text message
-    func sendText(_ text: String) async throws {
-        guard let data = text.data(using: .utf8) else {
-            throw ClientError.encryptionFailed
-        }
-        try await sendMessage(data)
-    }
-    
-    // MARK: - Private Methods
-    
-    private func setupBindings() {
-        // Bind WebSocket state changes
-        webSocketManager.onStateChange = { [weak self] state in
+    private func setupHandlers() {
+        // WebSocket handlers
+        webSocket.onConnectionEstablished = { [weak self] in
             Task { @MainActor in
-                self?.handleWebSocketStateChange(state)
+                self?.log("WebSocket connected")
+                self?.connectionState = .awaitingQRScan
+                self?.generateQRCode()
             }
         }
         
-        // Bind incoming messages
-        webSocketManager.onMessageReceived = { [weak self] data in
+        webSocket.onConnectionClosed = { [weak self] error in
             Task { @MainActor in
+                if let error = error {
+                    self?.log("Connection closed: \(error.localizedDescription)")
+                    self?.connectionState = .failed(error.localizedDescription)
+                } else {
+                    self?.log("Connection closed normally")
+                    self?.connectionState = .disconnected
+                }
+                self?.isAuthenticated = false
+            }
+        }
+        
+        webSocket.onMessageReceived = { [weak self] data in
+            Task { [weak self] in
                 self?.handleIncomingMessage(data)
             }
         }
         
-        // Bind connection closed
-        webSocketManager.onConnectionClosed = { [weak self] error in
+        // QR Manager handlers
+        qrManager.onQRCodeScanned = { [weak self] in
             Task { @MainActor in
-                self?.handleConnectionClosed(error)
+                self?.log("QR code scanned by phone")
+                self?.connectionState = .authenticating
+            }
+        }
+        
+        qrManager.onPairingCompleted = { [weak self] credentials in
+            Task { @MainActor in
+                self?.handlePairingCompleted(credentials)
+            }
+        }
+        
+        qrManager.onPairingFailed = { [weak self] error in
+            Task { @MainActor in
+                self?.log("Pairing failed: \(error.localizedDescription)")
+                self?.connectionState = .failed(error.localizedDescription)
+            }
+        }
+        
+        // Message handler
+        messageHandler.onMessageReceived = { [weak self] message in
+            Task { @MainActor in
+                self?.log("Received message: \(message.key.id)")
+            }
+        }
+        
+        // Keep alive
+        keepAlive.onPing = { [weak self] in
+            Task { [weak self] in
+                try? await self?.sendPing()
             }
         }
     }
     
-    private func handleWebSocketStateChange(_ state: WhatsAppWebSocketManager.ConnectionState) {
-        switch state {
-        case .connected:
-            print("WhatsAppWebClient: WebSocket state - connected")
-        case .connecting:
-            print("WhatsAppWebClient: WebSocket state - connecting")
-        case .disconnected:
-            if connectionState != .disconnected {
-                connectionState = .disconnected
-            }
-        case .reconnecting:
-            print("WhatsAppWebClient: WebSocket state - reconnecting")
-        case .failed(let error):
-            connectionState = .failed(error.localizedDescription)
-            lastError = error
+    // MARK: - Connection Management
+    
+    /// Start connection process
+    func connect() async {
+        guard connectionState == .disconnected else {
+            log("Already connected or connecting")
+            return
         }
+        
+        connectionState = .connecting
+        lastError = nil
+        log("Starting connection...")
+        
+        do {
+            // Check for existing session
+            if sessionManager.hasValidSession {
+                log("Found existing session, attempting to restore...")
+                // TODO: Implement session restoration
+            }
+            
+            // Connect WebSocket
+            try await webSocket.connect()
+            
+        } catch {
+            log("Connection failed: \(error.localizedDescription)")
+            connectionState = .failed(error.localizedDescription)
+        }
+    }
+    
+    /// Disconnect and cleanup
+    func disconnect() {
+        log("Disconnecting...")
+        keepAlive.stop()
+        webSocket.disconnect()
+        qrManager.reset()
+        connectionState = .disconnected
+        isAuthenticated = false
+        qrCodeImage = nil
+    }
+    
+    /// Logout and clear session
+    func logout() {
+        log("Logging out...")
+        disconnect()
+        sessionManager.clearSession()
+        log("Session cleared")
+    }
+    
+    // MARK: - Private Methods
+    
+    private func generateQRCode() {
+        // Generate client identity
+        let clientId = generateClientId()
+        let publicKey = noiseProtocol.getPublicKey()
+        let serverRef = generateServerRef()
+        
+        log("Generating QR code...")
+        log("Client ID: \(clientId)")
+        log("Public Key: \(publicKey.base64EncodedString().prefix(20))...")
+        
+        // Generate QR code
+        if let qrImage = qrManager.generateQRCode(
+            clientId: clientId,
+            publicKey: publicKey,
+            serverRef: serverRef
+        ) {
+            qrCodeImage = qrImage
+            log("QR code generated successfully")
+        } else {
+            log("Failed to generate QR code")
+            connectionState = .failed("QR generation failed")
+        }
+    }
+    
+    private func handlePairingCompleted(_ credentials: QRCodePairingManager.PairingCredentials) {
+        log("Pairing completed successfully!")
+        
+        // Save session
+        let session = SessionManager.Session(
+            clientId: credentials.clientId,
+            serverToken: credentials.serverToken,
+            clientToken: credentials.clientToken,
+            encKey: credentials.encKey,
+            macKey: credentials.macKey,
+            createdAt: Date()
+        )
+        sessionManager.saveSession(session)
+        
+        isAuthenticated = true
+        connectionState = .connected
+        
+        // Start keepalive
+        keepAlive.start()
+        
+        log("Session saved, connection established")
     }
     
     private func handleIncomingMessage(_ data: Data) {
-        guard connectionState != .disconnected else {
-            return
+        // Pass to message handler
+        messageHandler.processMessage(data: data)
+    }
+    
+    private func sendPing() async throws {
+        let pingData = messageHandler.createPing()
+        try await webSocket.send(data: pingData)
+        log("Ping sent")
+    }
+    
+    private func log(_ message: String) {
+        let timestamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
+        let logMessage = "[\(timestamp)] \(message)"
+        messages.append(logMessage)
+        print(logMessage)
+        
+        // Keep only last 100 messages
+        if messages.count > 100 {
+            messages.removeFirst(messages.count - 100)
         }
-        
-        // Phase 2: Decrypt message if handshake is complete
-        var processedData = data
-        
-        if noiseHandler.isHandshakeComplete {
-            do {
-                processedData = try noiseHandler.decrypt(data)
-            } catch {
-                print("WhatsAppWebClient: Failed to decrypt message - \(error)")
-                return
+    }
+    
+    // MARK: - Helper Methods
+    
+    private func generateClientId() -> String {
+        // Generate random client ID (base64 encoded)
+        let bytes = (0..<16).map { _ in UInt8.random(in: 0...255) }
+        return Data(bytes).base64EncodedString()
+    }
+    
+    private func generateServerRef() -> String {
+        // Generate server reference (base64 encoded)
+        let bytes = (0..<16).map { _ in UInt8.random(in: 0...255) }
+        return Data(bytes).base64EncodedString()
+    }
+}
+
+// MARK: - Test UI
+
+struct WhatsAppWebTestView: View {
+    @StateObject private var client = WhatsAppWebClient()
+    @State private var showingLogs = true
+    
+    var body: some View {
+        VStack(spacing: 20) {
+            // Header
+            headerView
+            
+            // Status indicator
+            statusView
+            
+            // QR Code (when available)
+            if let qrImage = client.qrCodeImage {
+                qrCodeSection(qrImage)
+            }
+            
+            // Control buttons
+            controlButtons
+            
+            // Debug logs
+            if showingLogs {
+                logsView
             }
         }
-        
-        // Phase 2: Parse and handle protocol messages
-        // For now, just log
-        if let text = String(data: processedData, encoding: .utf8) {
-            print("WhatsAppWebClient: Received - \(text.prefix(100))...")
-        } else {
-            print("WhatsAppWebClient: Received binary data (\(processedData.count) bytes)")
+        .padding()
+        .frame(minWidth: 600, minHeight: 500)
+    }
+    
+    private var headerView: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "bubble.left.and.bubble.right.fill")
+                .font(.system(size: 40))
+                .foregroundColor(.green)
+            
+            Text("WhatsApp Web Protocol Test")
+                .font(.title)
+                .fontWeight(.bold)
+            
+            Text("Real-time connection test")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
         }
-        
-        // Store in buffer for Phase 2 processing
-        messageBuffer.append(processedData)
     }
     
-    private func handleConnectionClosed(_ error: Error?) {
-        noiseHandler.reset()
-        qrCodeData = nil
-        
-        if let error = error {
-            connectionState = .failed(error.localizedDescription)
-            lastError = error
-        } else {
-            connectionState = .disconnected
+    private var statusView: some View {
+        HStack {
+            Circle()
+                .fill(client.connectionState.color)
+                .frame(width: 12, height: 12)
+            
+            Text(client.connectionState.description)
+                .font(.headline)
+            
+            if client.isAuthenticated {
+                Image(systemName: "checkmark.shield.fill")
+                    .foregroundColor(.green)
+                    .help("Authenticated")
+            }
         }
-        
-        print("WhatsAppWebClient: Connection closed - \(error?.localizedDescription ?? "clean")")
+        .padding()
+        .background(Color(.controlBackgroundColor))
+        .cornerRadius(8)
     }
     
-    private func handleAuthentication() async {
-        // Phase 2: Implement full authentication flow
-        // 1. Generate QR code data
-        // 2. Wait for user to scan
-        // 3. Complete handshake
-        // 4. Transition to connected state
-        
-        print("WhatsAppWebClient: Authentication placeholder - Phase 2 implementation")
-        
-        // For Phase 1, simulate QR code generation
-        // In Phase 2, this will be generated from the Noise handshake
-        qrCodeData = generateQRCodePlaceholder()
-        
-        // Phase 2: Wait for authentication complete event
-        // For now, this stays in authenticating state
-    }
-    
-    private func generateQRCodePlaceholder() -> Data {
-        // Phase 2: Generate actual QR code from Noise public key + server info
-        // For now, return placeholder data
-        return Data("QR_PLACEHOLDER".utf8)
-    }
-    
-    /// Mark authentication as complete (called after successful QR scan)
-    /// Phase 2: This will be called by the authentication handler
-    func markAuthenticated() {
-        guard connectionState == .authenticating else {
-            return
+    private func qrCodeSection(_ image: NSImage) -> some View {
+        VStack(spacing: 12) {
+            Text("Scan this QR code with WhatsApp on your phone")
+                .font(.headline)
+            
+            Text("Settings → Linked Devices → Link a Device")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.none)
+                .frame(width: 250, height: 250)
+                .background(Color.white)
+                .cornerRadius(12)
+                .shadow(radius: 2)
         }
-        
-        connectionState = .connected
-        qrCodeData = nil
-        print("WhatsAppWebClient: Authentication complete")
+        .padding()
+        .background(Color(.controlBackgroundColor))
+        .cornerRadius(12)
     }
     
-    /// Get ephemeral public key for QR code generation
-    /// - Returns: Public key bytes
-    func getEphemeralPublicKey() throws -> Data {
-        return try noiseHandler.getEphemeralPublicKey()
+    private var controlButtons: some View {
+        HStack(spacing: 12) {
+            Button(action: {
+                Task {
+                    await client.connect()
+                }
+            }) {
+                Label("Connect", systemImage: "bolt.fill")
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(client.connectionState != .disconnected)
+            
+            Button(action: {
+                client.disconnect()
+            }) {
+                Label("Disconnect", systemImage: "bolt.slash.fill")
+            }
+            .buttonStyle(.bordered)
+            .disabled(client.connectionState == .disconnected)
+            
+            Button(action: {
+                client.logout()
+            }) {
+                Label("Logout", systemImage: "escape")
+            }
+            .buttonStyle(.bordered)
+            .disabled(!client.isAuthenticated)
+            
+            Spacer()
+            
+            Toggle("Show Logs", isOn: $showingLogs)
+        }
     }
+    
+    private var logsView: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Debug Logs")
+                    .font(.headline)
+                Spacer()
+                Text("\(client.messages.count) messages")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(client.messages.reversed(), id: \.self) { message in
+                        Text(message)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            .frame(maxHeight: 200)
+        }
+        .padding()
+        .background(Color(.controlBackgroundColor))
+        .cornerRadius(8)
+    }
+}
+
+#Preview {
+    WhatsAppWebTestView()
 }
