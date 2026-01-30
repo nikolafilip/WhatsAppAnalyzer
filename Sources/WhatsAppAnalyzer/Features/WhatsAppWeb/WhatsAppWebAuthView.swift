@@ -96,7 +96,9 @@ struct WhatsAppWebAuthView: View {
             return .blue
         case .connected:
             return .green
-        case .failed:
+        case .awaitingQRScan:
+            return .blue
+        case .failed(_):
             return .red
         }
     }
@@ -215,7 +217,7 @@ struct WhatsAppWebAuthView: View {
                 .foregroundStyle(.secondary)
             
             if let error = client.lastError {
-                Text("Error: \(error.localizedDescription)")
+                Text("Error: \(error)")
                     .font(.caption)
                     .foregroundStyle(.red)
                     .textSelection(.enabled)
@@ -240,7 +242,7 @@ struct WhatsAppWebAuthView: View {
             withAnimation {
                 animationPhase = 1
             }
-        case .authenticating, .connected, .disconnected, .failed:
+        case .awaitingQRScan, .authenticating, .connected, .disconnected, .failed(_):
             withAnimation {
                 animationPhase = 0
             }

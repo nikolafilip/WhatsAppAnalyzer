@@ -79,8 +79,20 @@ class NoiseProtocolHandler {
         print("NoiseProtocol: Generated ephemeral key pair")
     }
     
+    /// Get the ephemeral public key for QR code generation
+    /// - Returns: Public key data (generates temp key if not initialized)
+    func getPublicKey() -> Data {
+        guard let key = ephemeralKey else {
+            // Generate a temporary key if not initialized
+            let tempKey = Curve25519.KeyAgreement.PrivateKey()
+            return tempKey.publicKey.rawRepresentation
+        }
+        return key.publicKey.rawRepresentation
+    }
+    
     /// Get the ephemeral public key for handshake
     /// - Returns: Public key bytes
+    /// - Throws: NoiseError if not initialized
     func getEphemeralPublicKey() throws -> Data {
         guard let key = ephemeralKey else {
             throw NoiseError.notInitialized
