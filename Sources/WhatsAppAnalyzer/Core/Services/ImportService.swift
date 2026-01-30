@@ -77,53 +77,55 @@ class ImportService {
         reportProgress(message: "Reading file...", percentage: 0.05)
         
         // Perform file I/O and parsing on background thread with high QoS
-        let parsedData = try await Task.detached(priority: .high) { () -> ParsedConversationData in
-            // Use autoreleasepool to manage memory efficiently for large imports
-            return autoreleasepool {
-                do {
-                    // Read file efficiently
-                    let content = try String(contentsOf: url, encoding: .utf8)
-                    
-                    let parser = WhatsAppParser()
-                    let messages = parser.parse(from: content)
-                    
-                    guard !messages.isEmpty else {
-                        throw ImportError.parseError("No valid messages found in file")
-                    }
-                    
-                    // Count messages per participant efficiently
-                    var participantCounts: [String: Int] = [:]
-                    participantCounts.reserveCapacity(20) // Assume max 20 participants
-                    
-                    for message in messages {
-                        if !message.sender.isEmpty {
-                            participantCounts[message.sender, default: 0] += 1
+        let parsedData: ParsedConversationData = try await withCheckedThrowingContinuation { continuation in
+            Task.detached(priority: .high) {
+                autoreleasepool {
+                    do {
+                        // Read file efficiently
+                        let content = try String(contentsOf: url, encoding: .utf8)
+                        
+                        let parser = WhatsAppParser()
+                        let messages = parser.parse(from: content)
+                        
+                        guard !messages.isEmpty else {
+                            throw ImportError.parseError("No valid messages found in file")
                         }
-                    }
-                    
-                    // Convert to serializable format with proper media detection
-                    let messageData = messages.map { msg -> ParsedMessage in
-                        let type = ImportService.detectMessageType(content: msg.content, sender: msg.sender)
-                        return ParsedMessage(
-                            timestamp: msg.timestamp,
-                            sender: msg.sender,
-                            content: msg.content,
-                            messageType: type
+                        
+                        // Count messages per participant efficiently
+                        var participantCounts: [String: Int] = [:]
+                        participantCounts.reserveCapacity(20)
+                        
+                        for message in messages {
+                            if !message.sender.isEmpty {
+                                participantCounts[message.sender, default: 0] += 1
+                            }
+                        }
+                        
+                        // Convert to serializable format with proper media detection
+                        let messageData = messages.map { msg -> ParsedMessage in
+                            let type = ImportService.detectMessageType(content: msg.content, sender: msg.sender)
+                            return ParsedMessage(
+                                timestamp: msg.timestamp,
+                                sender: msg.sender,
+                                content: msg.content,
+                                messageType: type
+                            )
+                        }
+                        
+                        let result = ParsedConversationData(
+                            title: fileName,
+                            messages: messageData,
+                            participants: participantCounts,
+                            mediaFolderPath: nil
                         )
+                        
+                        continuation.resume(returning: result)
+                    } catch {
+                        continuation.resume(throwing: error)
                     }
-                    
-                    return ParsedConversationData(
-                        title: fileName,
-                        messages: messageData,
-                        participants: participantCounts,
-                        mediaFolderPath: nil
-                    )
-                } catch {
-                    // Rethrow as generic error since autoreleasepool doesn't support throws
-                    fatalError("Import failed: \(error)")
                 }
             }
-        }.value
+        }
         
         reportProgress(message: "Parsed \(parsedData.messages.count) messages...", percentage: 0.4)
         
