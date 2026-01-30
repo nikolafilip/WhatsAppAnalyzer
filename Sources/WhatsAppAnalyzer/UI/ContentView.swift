@@ -5,73 +5,29 @@ struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var conversations: [Conversation]
     @State private var selectedConversation: Conversation?
+    @State private var selectedMenuItem: String?
     @State private var showingImport = false
     @State private var conversationToDelete: Conversation?
     @State private var showingDeleteConfirmation = false
     
     var body: some View {
         NavigationSplitView {
-            // Sidebar
-            VStack(alignment: .leading, spacing: 0) {
-                // Header
-                HStack {
-                    Image(systemName: "bubble.left.and.bubble.right.fill")
-                        .foregroundColor(AppColors.primary)
-                        .font(AppFonts.title)
-                    Text("WhatsApp Analyzer")
-                        .font(AppFonts.title)
-                        .fontWeight(.bold)
-                    Spacer()
-                    Button(action: { showingImport = true }) {
-                        Image(systemName: "plus")
-                            .font(.title3)
-                            .foregroundColor(AppColors.primary)
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Import new conversation")
-                }
-                .padding(.horizontal, AppSpacing.md)
-                .padding(.vertical, AppSpacing.sm)
-                
-                Divider()
-                
-                // Navigation
-                List(selection: $selectedConversation) {
-                    Section("Import") {
-                        NavigationLink(value: "import") {
-                            Label("Import New", systemImage: "square.and.arrow.down")
-                        }
-                    }
-                    
-                    if !conversations.isEmpty {
-                        Section("Conversations") {
-                            ForEach(conversations) { conversation in
-                                NavigationLink(value: conversation) {
-                                    ConversationRow(conversation: conversation)
-                                }
-                                .contextMenu {
-                                    Button(role: .destructive) {
-                                        conversationToDelete = conversation
-                                        showingDeleteConfirmation = true
-                                    } label: {
-                                        Label("Delete", systemImage: "trash")
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        Section {
-                            Text("No conversations imported")
-                                .foregroundColor(.secondary)
-                                .font(.caption)
-                        }
-                    }
-                }
-                .listStyle(.sidebar)
-            }
-            .navigationSplitViewColumnWidth(min: AppMetrics.sidebarWidth - 80, ideal: AppMetrics.sidebarWidth - 30, max: AppMetrics.sidebarWidth + 20)
+            SidebarView(
+                conversations: conversations,
+                selectedConversation: $selectedConversation,
+                selectedMenuItem: $selectedMenuItem,
+                showingImport: $showingImport,
+                conversationToDelete: $conversationToDelete,
+                showingDeleteConfirmation: $showingDeleteConfirmation,
+                onDelete: deleteConversation
+            )
         } detail: {
-            DetailView(selectedConversation: $selectedConversation, showingImport: $showingImport)
+            DetailView(
+                conversations: conversations,
+                selectedConversation: selectedConversation,
+                selectedMenuItem: selectedMenuItem,
+                showingImport: $showingImport
+            )
         }
         .sheet(isPresented: $showingImport) {
             ImportView()
@@ -88,8 +44,139 @@ struct ContentView: View {
     
     private func deleteConversation(_ conversation: Conversation) {
         modelContext.delete(conversation)
-        if selectedConversation?.id == conversation.id {
+        if selectedConversation?.persistentModelID == conversation.persistentModelID {
             selectedConversation = nil
+        }
+    }
+}
+
+struct SidebarView: View {
+    let conversations: [Conversation]
+    @Binding var selectedConversation: Conversation?
+    @Binding var selectedMenuItem: String?
+    @Binding var showingImport: Bool
+    @Binding var conversationToDelete: Conversation?
+    @Binding var showingDeleteConfirmation: Bool
+    let onDelete: (Conversation) -> Void
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HeaderView(showingImport: $showingImport)
+            
+            Divider()
+            
+            NavigationList(
+                conversations: conversations,
+                selectedConversation: $selectedConversation,
+                selectedMenuItem: $selectedMenuItem,
+                conversationToDelete: $conversationToDelete,
+                showingDeleteConfirmation: $showingDeleteConfirmation
+            )
+        }
+        .navigationSplitViewColumnWidth(min: AppMetrics.sidebarWidth - 80, ideal: AppMetrics.sidebarWidth - 30, max: AppMetrics.sidebarWidth + 20)
+    }
+}
+
+struct HeaderView: View {
+    @Binding var showingImport: Bool
+    
+    var body: some View {
+        HStack {
+            Image(systemName: "bubble.left.and.bubble.right.fill")
+                .foregroundColor(AppColors.primary)
+                .font(AppFonts.title)
+            Text("WhatsApp Analyzer")
+                .font(AppFonts.title)
+                .fontWeight(.bold)
+            Spacer()
+            Button(action: { showingImport = true }) {
+                Image(systemName: "plus")
+                    .font(.title3)
+                    .foregroundColor(AppColors.primary)
+            }
+            .buttonStyle(.borderless)
+            .help("Import new conversation")
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.sm)
+    }
+}
+
+struct NavigationList: View {
+    let conversations: [Conversation]
+    @Binding var selectedConversation: Conversation?
+    @Binding var selectedMenuItem: String?
+    @Binding var conversationToDelete: Conversation?
+    @Binding var showingDeleteConfirmation: Bool
+    
+    var body: some View {
+        List {
+            Section("Import") {
+                Button(action: {
+                    selectedMenuItem = "import"
+                    selectedConversation = nil
+                }) {
+                    Label("Import New", systemImage: "square.and.arrow.down")
+                }
+                .buttonStyle(.plain)
+            }
+            
+            if !conversations.isEmpty {
+                Section("Conversations") {
+                    ForEach(conversations) { conversation in
+                        ConversationNavigationLink(
+                            conversation: conversation,
+                            selectedConversation: $selectedConversation,
+                            selectedMenuItem: $selectedMenuItem,
+                            conversationToDelete: $conversationToDelete,
+                            showingDeleteConfirmation: $showingDeleteConfirmation
+                        )
+                    }
+                }
+            } else {
+                Section {
+                    Text("No conversations imported")
+                        .foregroundColor(.secondary)
+                        .font(.caption)
+                }
+            }
+            
+            Section("Real-time Sync") {
+                Button(action: {
+                    selectedMenuItem = "whatsappweb"
+                    selectedConversation = nil
+                }) {
+                    Label("WhatsApp Web", systemImage: "qrcode")
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .listStyle(.sidebar)
+    }
+}
+
+struct ConversationNavigationLink: View {
+    let conversation: Conversation
+    @Binding var selectedConversation: Conversation?
+    @Binding var selectedMenuItem: String?
+    @Binding var conversationToDelete: Conversation?
+    @Binding var showingDeleteConfirmation: Bool
+    
+    var body: some View {
+        Button(action: {
+            selectedConversation = conversation
+            selectedMenuItem = nil
+        }) {
+            ConversationRow(conversation: conversation)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(role: .destructive) {
+                conversationToDelete = conversation
+                showingDeleteConfirmation = true
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
         }
     }
 }
@@ -124,52 +211,64 @@ struct ConversationRow: View {
 }
 
 struct DetailView: View {
-    @Binding var selectedConversation: Conversation?
+    let conversations: [Conversation]
+    let selectedConversation: Conversation?
+    let selectedMenuItem: String?
     @Binding var showingImport: Bool
     
     var body: some View {
         Group {
-            if let conversation = selectedConversation {
-                TabView {
-                    DashboardView()
-                        .tabItem {
-                            Label("Dashboard", systemImage: "chart.bar.fill")
-                        }
-                        .environment(\.selectedConversation, conversation)
-                    
-                    MessagesView()
-                        .tabItem {
-                            Label("Messages", systemImage: "message.fill")
-                        }
-                        .environment(\.selectedConversation, conversation)
-                    
-                    ActivityChartsView()
-                        .tabItem {
-                            Label("Activity", systemImage: "chart.line.uptrend.xyaxis")
-                        }
-                        .environment(\.selectedConversation, conversation)
-                    
-                    ParticipantsView()
-                        .tabItem {
-                            Label("Participants", systemImage: "person.2.fill")
-                        }
-                        .environment(\.selectedConversation, conversation)
-                    
-                    ExportView()
-                        .tabItem {
-                            Label("Export", systemImage: "square.and.arrow.up")
-                        }
-                        .environment(\.selectedConversation, conversation)
-                    
-                    MediaViewer()
-                        .tabItem {
-                            Label("Media", systemImage: "photo.on.rectangle")
-                        }
-                        .environment(\.selectedConversation, conversation)
-                }
+            if selectedMenuItem == "whatsappweb" {
+                WhatsAppWebAuthView()
+            } else if let conversation = selectedConversation {
+                ConversationTabView(conversation: conversation)
             } else {
                 WelcomeView(showingImport: $showingImport)
             }
+        }
+    }
+}
+
+struct ConversationTabView: View {
+    let conversation: Conversation
+    
+    var body: some View {
+        TabView {
+            DashboardView()
+                .tabItem {
+                    Label("Dashboard", systemImage: "chart.bar.fill")
+                }
+                .environment(\.selectedConversation, conversation)
+            
+            MessagesView()
+                .tabItem {
+                    Label("Messages", systemImage: "message.fill")
+                }
+                .environment(\.selectedConversation, conversation)
+            
+            ActivityChartsView()
+                .tabItem {
+                    Label("Activity", systemImage: "chart.line.uptrend.xyaxis")
+                }
+                .environment(\.selectedConversation, conversation)
+            
+            ParticipantsView()
+                .tabItem {
+                    Label("Participants", systemImage: "person.2.fill")
+                }
+                .environment(\.selectedConversation, conversation)
+            
+            ExportView()
+                .tabItem {
+                    Label("Export", systemImage: "square.and.arrow.up")
+                }
+                .environment(\.selectedConversation, conversation)
+            
+            MediaViewer()
+                .tabItem {
+                    Label("Media", systemImage: "photo.on.rectangle")
+                }
+                .environment(\.selectedConversation, conversation)
         }
     }
 }

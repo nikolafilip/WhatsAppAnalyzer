@@ -122,7 +122,11 @@ class NoiseProtocolHandler {
         // Placeholder: Derive a dummy shared secret
         // In Phase 2, this will be derived from actual key agreement
         sharedSecret = SymmetricKey(data: Data(repeating: 0, count: 32))
-        cipherState = CipherState(key: sharedSecret!)
+        var keyData = Data()
+        sharedSecret!.withUnsafeBytes { bytes in
+            keyData.append(contentsOf: bytes)
+        }
+        cipherState = CipherState(key: keyData)
         
         state = .ready
         print("NoiseProtocol: Handshake complete (Phase 2 placeholder)")
@@ -174,29 +178,4 @@ class NoiseProtocolHandler {
     }
 }
 
-// MARK: - Cipher State (Phase 2)
 
-/// Cipher state for encryption/decryption
-/// Full implementation in Phase 2 with proper key rotation
-private struct CipherState {
-    let key: SymmetricKey
-    var nonce: UInt64 = 0
-    
-    init(key: SymmetricKey) {
-        self.key = key
-    }
-    
-    mutating func encrypt(plaintext: Data, associatedData: Data) throws -> Data {
-        // Phase 2: Implement ChaCha20-Poly1305 or AES-GCM
-        // For now, return plaintext
-        nonce += 1
-        return plaintext
-    }
-    
-    mutating func decrypt(ciphertext: Data, associatedData: Data) throws -> Data {
-        // Phase 2: Implement ChaCha20-Poly1305 or AES-GCM
-        // For now, return ciphertext
-        nonce += 1
-        return ciphertext
-    }
-}
