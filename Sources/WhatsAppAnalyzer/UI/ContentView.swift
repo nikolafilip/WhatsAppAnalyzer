@@ -151,6 +151,14 @@ struct NavigationList: View {
                 .buttonStyle(.plain)
                 
                 Button(action: {
+                    selectedMenuItem = "simpletest"
+                    selectedConversation = nil
+                }) {
+                    Label("Simple WS Test", systemImage: "antenna.radiowaves.left.and.right")
+                }
+                .buttonStyle(.plain)
+                
+                Button(action: {
                     selectedMenuItem = "whatsappweb"
                     selectedConversation = nil
                 }) {
@@ -231,6 +239,8 @@ struct DetailView: View {
         Group {
             if selectedMenuItem == "diagnostics" {
                 ConnectionDiagnosticsView()
+            } else if selectedMenuItem == "simpletest" {
+                SimpleWebSocketTestView()
             } else if selectedMenuItem == "whatsappweb" {
                 WhatsAppWebAuthView()
             } else if let conversation = selectedConversation {
