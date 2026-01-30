@@ -124,9 +124,45 @@ struct DashboardView: View {
     
     private func loadAnalytics() {
         if let conversation = selectedConversation {
-            analytics = analyticsEngine.calculateAnalytics(from: conversation)
+            var analyticsData = analyticsEngine.calculateAnalytics(from: conversation)
+            
+            // Count actual media files from the media folder if available
+            let actualMediaCount = getActualMediaCount(for: conversation)
+            if actualMediaCount > 0 {
+                // Create new analytics with actual media count
+                analyticsData = AnalyticsData(
+                    totalMessages: analyticsData.totalMessages,
+                    messagesByParticipant: analyticsData.messagesByParticipant,
+                    dateRange: analyticsData.dateRange,
+                    hourlyActivity: analyticsData.hourlyActivity,
+                    dailyActivity: analyticsData.dailyActivity,
+                    monthlyActivity: analyticsData.monthlyActivity,
+                    wordCount: analyticsData.wordCount,
+                    emojiCount: analyticsData.emojiCount,
+                    mediaCount: actualMediaCount,
+                    deletedCount: analyticsData.deletedCount,
+                    systemCount: analyticsData.systemCount
+                )
+            }
+            
+            analytics = analyticsData
         } else {
             analytics = nil
+        }
+    }
+    
+    private func getActualMediaCount(for conversation: Conversation) -> Int {
+        guard let mediaPath = conversation.mediaFolderPath else { return 0 }
+        
+        let mediaURL = URL(fileURLWithPath: mediaPath)
+        guard FileManager.default.fileExists(atPath: mediaPath) else { return 0 }
+        
+        do {
+            let files = try FileManager.default.contentsOfDirectory(at: mediaURL, includingPropertiesForKeys: nil)
+            let mediaExtensions = Set(["jpg", "jpeg", "png", "gif", "webp", "mp4", "mov", "heic", "heif", "mp3", "m4a", "opus", "pdf", "doc", "docx"])
+            return files.filter { mediaExtensions.contains($0.pathExtension.lowercased()) }.count
+        } catch {
+            return 0
         }
     }
 }

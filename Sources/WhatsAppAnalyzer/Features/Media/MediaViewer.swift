@@ -115,14 +115,23 @@ struct MediaViewer: View {
     }
     
     private func loadMedia() {
-        guard let conversation = selectedConversation,
-              let mediaPath = conversation.mediaFolderPath else {
+        guard let conversation = selectedConversation else {
+            print("MediaViewer: No conversation selected")
             mediaFiles = []
             return
         }
         
+        guard let mediaPath = conversation.mediaFolderPath else {
+            print("MediaViewer: Conversation has no mediaFolderPath")
+            mediaFiles = []
+            return
+        }
+        
+        print("MediaViewer: Loading media from path: \(mediaPath)")
+        
         let mediaURL = URL(fileURLWithPath: mediaPath)
         guard FileManager.default.fileExists(atPath: mediaPath) else {
+            print("MediaViewer: Media folder does not exist at path: \(mediaPath)")
             mediaFiles = []
             return
         }
@@ -133,20 +142,25 @@ struct MediaViewer: View {
                 includingPropertiesForKeys: [.fileSizeKey, .creationDateKey]
             )
             
+            print("MediaViewer: Found \(files.count) files in media folder")
+            
             mediaFiles = files.compactMap { url -> MediaFile? in
                 let ext = url.pathExtension.lowercased()
                 let type: MediaFile.MediaType
                 
-                if ["jpg", "jpeg", "png", "gif", "webp"].contains(ext) {
+                if ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif"].contains(ext) {
                     type = .image
-                } else if ["mp4", "mov"].contains(ext) {
+                } else if ["mp4", "mov", "m4v", "avi"].contains(ext) {
                     type = .video
                 } else {
+                    print("MediaViewer: Skipping file with unsupported extension: \(url.lastPathComponent)")
                     return nil
                 }
                 
                 let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
                 let size = attributes?[.size] as? Int64 ?? 0
+                
+                print("MediaViewer: Added media file: \(url.lastPathComponent) (\(ext), \(size) bytes)")
                 
                 return MediaFile(
                     url: url,
@@ -157,7 +171,10 @@ struct MediaViewer: View {
             }
             .sorted { $0.name < $1.name }
             
+            print("MediaViewer: Successfully loaded \(mediaFiles.count) media files")
+            
         } catch {
+            print("MediaViewer: Error loading media files: \(error)")
             mediaFiles = []
         }
     }
@@ -278,10 +295,11 @@ struct EmptyMediaView: View {
                     .font(.title2)
                     .fontWeight(.semibold)
                 
-                Text("This conversation has no media files.\nMedia files are only available when importing from ZIP exports.")
+                Text("This conversation has no media files.\nMedia files are only available when importing from a ZIP export that contains the WhatsApp Media folder.")
                     .font(.body)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
