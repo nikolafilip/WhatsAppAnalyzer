@@ -141,7 +141,15 @@ struct NavigationList: View {
                 }
             }
             
-            Section("Real-time Sync") {
+            Section("Diagnostics") {
+                Button(action: {
+                    selectedMenuItem = "diagnostics"
+                    selectedConversation = nil
+                }) {
+                    Label("Connection Test", systemImage: "stethoscope")
+                }
+                .buttonStyle(.plain)
+                
                 Button(action: {
                     selectedMenuItem = "whatsappweb"
                     selectedConversation = nil
@@ -149,6 +157,9 @@ struct NavigationList: View {
                     Label("WhatsApp Web", systemImage: "qrcode")
                 }
                 .buttonStyle(.plain)
+            }
+            
+            Section("Real-time Sync") {
             }
         }
         .listStyle(.sidebar)
@@ -218,7 +229,9 @@ struct DetailView: View {
     
     var body: some View {
         Group {
-            if selectedMenuItem == "whatsappweb" {
+            if selectedMenuItem == "diagnostics" {
+                ConnectionDiagnosticsView()
+            } else if selectedMenuItem == "whatsappweb" {
                 WhatsAppWebAuthView()
             } else if let conversation = selectedConversation {
                 ConversationTabView(conversation: conversation)
