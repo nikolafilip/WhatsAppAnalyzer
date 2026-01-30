@@ -65,6 +65,10 @@ WhatsApp*.txt
 *_chat.txt
 *_export.txt
 
+# Test data directory (contents should not be committed)
+test-data/*
+!test-data/README.md
+
 # App specific
 WhatsAppAnalyzer.app/
 WhatsAppAnalyzer.xcarchive/
