@@ -62,6 +62,9 @@ Read the features.json file to see the complete list of MVP features. Work throu
 6. Always write clean, well-documented Swift code
 7. Follow SwiftUI and SwiftData best practices
 8. Handle errors gracefully with appropriate user feedback
+9. **NEVER commit user data files** - especially WhatsApp chat exports (ZIP, TXT files containing real messages)
+   - Sample/test data files should only be created in a `test-data/` directory if needed
+   - Real user conversations must NEVER be committed to git
 
 ## WhatsApp Export Format to Parse
 

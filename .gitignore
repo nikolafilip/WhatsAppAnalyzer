@@ -58,6 +58,13 @@ ralph-context.md
 TestData/
 SampleData/
 
+# WhatsApp exports - NEVER commit real chat data
+*.zip
+WhatsApp*.zip
+WhatsApp*.txt
+*_chat.txt
+*_export.txt
+
 # App specific
 WhatsAppAnalyzer.app/
 WhatsAppAnalyzer.xcarchive/

@@ -14,7 +14,7 @@ Critical Priority Tasks (MVP Foundation):
 - [x] F04: Implement file import service for TXT and ZIP files
 
 High Priority Tasks (Core Functionality):
-- [ ] F05: Build analytics calculation engine
+- [x] F05: Build analytics calculation engine
 - [ ] F06: Create main UI with sidebar navigation
 - [ ] F07: Build Dashboard view with overview cards
 - [ ] F08: Create Activity Charts view with Swift Charts
