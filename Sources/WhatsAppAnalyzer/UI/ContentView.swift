@@ -6,6 +6,8 @@ struct ContentView: View {
     @Query private var conversations: [Conversation]
     @State private var selectedConversation: Conversation?
     @State private var showingImport = false
+    @State private var conversationToDelete: Conversation?
+    @State private var showingDeleteConfirmation = false
     
     var body: some View {
         NavigationSplitView {
@@ -47,6 +49,14 @@ struct ContentView: View {
                                 NavigationLink(value: conversation) {
                                     ConversationRow(conversation: conversation)
                                 }
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        conversationToDelete = conversation
+                                        showingDeleteConfirmation = true
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                }
                             }
                         }
                     } else {
@@ -65,6 +75,21 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showingImport) {
             ImportView()
+        }
+        .alert("Delete Conversation?", isPresented: $showingDeleteConfirmation, presenting: conversationToDelete) { conversation in
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                deleteConversation(conversation)
+            }
+        } message: { conversation in
+            Text("Are you sure you want to delete '\(conversation.title)'? This action cannot be undone and will remove all \(conversation.messages.count) messages.")
+        }
+    }
+    
+    private func deleteConversation(_ conversation: Conversation) {
+        modelContext.delete(conversation)
+        if selectedConversation?.id == conversation.id {
+            selectedConversation = nil
         }
     }
 }
@@ -109,6 +134,12 @@ struct DetailView: View {
                     DashboardView()
                         .tabItem {
                             Label("Dashboard", systemImage: "chart.bar.fill")
+                        }
+                        .environment(\.selectedConversation, conversation)
+                    
+                    MessagesView()
+                        .tabItem {
+                            Label("Messages", systemImage: "message.fill")
                         }
                         .environment(\.selectedConversation, conversation)
                     
