@@ -8,47 +8,49 @@ struct ImportView: View {
     @StateObject private var viewModel = ImportViewModel()
     
     var body: some View {
-        VStack(spacing: AppSpacing.xl) {
-            // Header
-            VStack(spacing: AppSpacing.md) {
-                Image(systemName: "square.and.arrow.down")
-                    .font(.system(size: 48))
-                    .foregroundColor(AppColors.primary)
-                
-                Text("Import Conversation")
-                    .font(AppFonts.largeTitle)
-                
-                Text("Select a WhatsApp export file to analyze")
-                    .font(AppFonts.subheadline)
-                    .foregroundColor(AppColors.secondaryText)
-            }
-            
-            // Content based on state
-            contentView
-                .frame(maxWidth: 400, minHeight: 200)
-            
-            // Supported formats info
-            VStack(spacing: AppSpacing.xs) {
-                Text("Supported formats:")
-                    .font(AppFonts.caption)
-                    .foregroundColor(AppColors.secondaryText)
-                
-                HStack(spacing: AppSpacing.md) {
-                    FormatBadge(format: "TXT", description: "WhatsApp text export")
-                    FormatBadge(format: "ZIP", description: "Zipped chat export")
+        ScrollView {
+            VStack(spacing: AppSpacing.xl) {
+                // Header
+                VStack(spacing: AppSpacing.md) {
+                    Image(systemName: "square.and.arrow.down")
+                        .font(.system(size: 48))
+                        .foregroundColor(AppColors.primary)
+                    
+                    Text("Import Conversation")
+                        .font(AppFonts.largeTitle)
+                    
+                    Text("Select a WhatsApp export file to analyze")
+                        .font(AppFonts.subheadline)
+                        .foregroundColor(AppColors.secondaryText)
                 }
+                
+                // Content based on state
+                contentView
+                    .frame(maxWidth: 500, minHeight: 250)
+                
+                // Supported formats info
+                VStack(spacing: AppSpacing.xs) {
+                    Text("Supported formats:")
+                        .font(AppFonts.caption)
+                        .foregroundColor(AppColors.secondaryText)
+                    
+                    HStack(spacing: AppSpacing.md) {
+                        FormatBadge(format: "TXT", description: "WhatsApp text export")
+                        FormatBadge(format: "ZIP", description: "Zipped chat export")
+                    }
+                }
+                
+                // Cancel button
+                Button("Cancel") {
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+                .padding(.top, AppSpacing.lg)
             }
-            
-            Spacer()
-            
-            // Cancel button
-            Button("Cancel") {
-                dismiss()
-            }
-            .keyboardShortcut(.cancelAction)
+            .padding(AppSpacing.xl)
+            .frame(maxWidth: .infinity)
         }
-        .padding(AppSpacing.xl)
-        .frame(width: 500, height: 500)
+        .frame(minWidth: 600, minHeight: 600)
         .background(AppColors.background)
         .alert("Import Error", isPresented: $viewModel.showError) {
             Button("OK", role: .cancel) {}

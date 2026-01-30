@@ -83,11 +83,15 @@ class ImportService {
                 throw ImportError.zipExtractionError("Unzip failed with status \(task.terminationStatus)")
             }
             
-            let txtFiles = try FileManager.default.contentsOfDirectory(
+            let allFiles = try FileManager.default.contentsOfDirectory(
                 at: tempDir,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            ).filter { $0.pathExtension.lowercased() == "txt" }
+                includingPropertiesForKeys: nil
+            )
+            
+            // Look for .txt files (including hidden ones like _chat.txt)
+            let txtFiles = allFiles.filter { 
+                $0.pathExtension.lowercased() == "txt" || $0.lastPathComponent.hasSuffix(".txt")
+            }
             
             guard !txtFiles.isEmpty else {
                 throw ImportError.zipExtractionError("No TXT files found in ZIP")
