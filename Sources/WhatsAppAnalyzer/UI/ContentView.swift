@@ -167,6 +167,14 @@ struct NavigationList: View {
                 .buttonStyle(.plain)
 
                 Button(action: {
+                    selectedMenuItem = "stability"
+                    selectedConversation = nil
+                }) {
+                    Label("Stability Test", systemImage: "network")
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
                     selectedMenuItem = "whatsappweb"
                     selectedConversation = nil
                 }) {
@@ -251,6 +259,8 @@ struct DetailView: View {
                 SimpleWebSocketTestView()
             } else if selectedMenuItem == "delegatetest" {
                 DelegateWebSocketTestView()
+            } else if selectedMenuItem == "stability" {
+                ConnectionStabilityTestView()
             } else if selectedMenuItem == "whatsappweb" {
                 WhatsAppWebAuthView()
             } else if let conversation = selectedConversation {
