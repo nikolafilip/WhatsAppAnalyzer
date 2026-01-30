@@ -57,6 +57,7 @@ Creating a native macOS application that analyzes WhatsApp conversation exports 
 - `RALPH_PROMPT.md` (created)
 - `run_ralph.sh` (created)
 - `logs/context_log.md` (updated)
+- `.gitignore` (created)
 
 ### Changes
 - [x] Configured Ralph Wiggum for autonomous development

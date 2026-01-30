@@ -3,6 +3,10 @@
 # Ralph Wiggum Runner for WhatsApp Analyzer MVP
 # This script runs Ralph Wiggum to autonomously develop the WhatsApp Analyzer macOS app
 
+# Get the directory where this script is located
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+cd "$SCRIPT_DIR"
+
 echo "🚀 WhatsApp Analyzer - Ralph Wiggum Autonomous Development"
 echo "==========================================================="
 echo ""

@@ -117,14 +117,70 @@ When you start working on this project:
 5. **Start a new session log** in `/logs/sessions/`
 6. **Update `current_session.md`** to point to your session
 
-## Version Control
+## Version Control (Git)
+
+This project uses **Git** for version control. All development activity is tracked through:
+
+### Git Workflow
+
+**Ralph Wiggum (Autonomous Development):**
+- Ralph auto-commits after each iteration
+- Commit messages follow pattern: `[TYPE] Description`
+- Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`
+
+**Manual Development:**
+```bash
+# After making changes
+git add .
+git commit -m "[TYPE] Brief description"
+
+# Commit message examples:
+git commit -m "feat: Add WhatsApp TXT parser"
+git commit -m "fix: Handle multiline messages in parser"
+git commit -m "docs: Update README with usage instructions"
+git commit -m "refactor: Simplify analytics calculation"
+git commit -m "test: Add unit tests for parser"
+git commit -m "chore: Update .gitignore for Xcode"
+```
+
+### What's Tracked
+✅ **Committed to Git:**
+- All Swift source files
+- Configuration files (Package.swift, project files)
+- Documentation (README, docs, logs)
+- Test files and sample data
+- Xcode project files (except user data)
+- This logging system
+
+❌ **Ignored (in .gitignore):**
+- Build artifacts (DerivedData/, .build/)
+- Xcode user settings (xcuserdata/)
+- macOS system files (.DS_Store)
+- Ralph state files (.ralph/)
+- Temporary files
+- Real user data (WhatsApp exports)
+
+### Viewing History
+```bash
+# See recent commits
+git log --oneline -10
+
+# See what changed in last commit
+git show --stat
+
+# See Ralph's auto-commits
+git log --oneline --grep="ralph"
+```
+
+### Log Files Version Control
 
 All log files are version controlled (committed to git). This provides:
 - History of all decisions and changes
 - Ability to see evolution of the project
 - Audit trail of what was done when
+- Seamless handoff between agents
 
-Commit message format for logs:
+Commit message format for log updates:
 ```
 [LOG] Brief description of what was logged
 - More details if needed

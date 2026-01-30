@@ -203,6 +203,66 @@ Before starting Ralph, ensure you have:
 - [ ] OpenCode CLI available
 - [ ] Git repository initialized (optional but recommended)
 
+## Git Repository Setup ✅
+
+### Repository Initialized
+Git repository has been initialized and initial commit completed.
+
+**Git Workflow for This Project:**
+
+### Commit Strategy
+- **Ralph commits automatically**: Ralph Wiggum auto-commits after each iteration
+- **Manual commits**: For any manual changes, use descriptive commit messages
+- **Commit message format**: `[TYPE] Brief description`
+  - Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`
+  - Example: `feat: Add WhatsApp TXT parser`
+
+### What to Commit
+✅ **DO commit:**
+- All Swift source files
+- Configuration files (Package.swift, project files)
+- Documentation (README, docs)
+- Test files
+- Sample data for testing
+
+❌ **DO NOT commit:**
+- Build artifacts (DerivedData, .build)
+- User data or real WhatsApp exports
+- Xcode user settings (xcuserdata)
+- Temporary files
+- Ralph state files (.ralph/)
+
+### Gitignore Setup
+`.gitignore` configured for:
+- Xcode build artifacts
+- macOS system files (.DS_Store)
+- Swift Package Manager build directory
+- Ralph Wiggum state files
+- Temporary and log files
+
+### Branch Strategy
+- **main**: Production-ready code (MVP completed here)
+- **feature/***: Feature branches (if needed for manual work)
+- Ralph works directly on main with auto-commits
+
+### Checking Progress
+```bash
+# View recent commits (Ralph auto-commits)
+git log --oneline -10
+
+# Check what's changed
+git status
+
+# View current branch
+git branch
+```
+
+### Post-MVP Development
+After Ralph completes the MVP:
+1. Review all changes: `git log --oneline`
+2. Tag the MVP release: `git tag -a v0.1.0 -m "MVP Complete"`
+3. Continue development on main or create feature branches
+
 ---
 
 **Last Updated**: January 29, 2026

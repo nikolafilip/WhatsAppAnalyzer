@@ -71,8 +71,11 @@ Ralph Wiggum will:
 
 ```
 WhatsAppAnalyzer/
+├── .git/                  # Git repository (initialized)
+├── .gitignore            # Git ignore rules
 ├── features.json          # Feature list with acceptance criteria
 ├── RALPH_PROMPT.md        # Main prompt for Ralph
+├── RALPH_README.md       # This file
 ├── run_ralph.sh          # Convenience script
 ├── PROJECT_PLAN.md       # Detailed project plan
 ├── LOGGING_SYSTEM.md     # Logging documentation
@@ -81,6 +84,30 @@ WhatsAppAnalyzer/
     ├── context_log.md
     └── decisions_log.md
 ```
+
+## 🌿 Git Repository
+
+The project uses Git for version control. Ralph Wiggum will **auto-commit** changes after each iteration.
+
+### Git Commands
+
+```bash
+# View recent commits (Ralph auto-commits after each iteration)
+git log --oneline -10
+
+# Check current status
+git status
+
+# View changes in detail
+git diff
+
+# Tag the MVP when complete
+git tag -a v0.1.0 -m "MVP Complete"
+```
+
+### What Gets Committed
+✅ Source code, documentation, tests, configuration
+❌ Build artifacts, user data, Xcode user settings (see .gitignore)
 
 ## 📊 Monitoring Progress
 
