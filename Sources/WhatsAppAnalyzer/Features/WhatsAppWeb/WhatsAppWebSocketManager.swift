@@ -59,21 +59,40 @@ final class WhatsAppWebSocketManager: NSObject {
         }
         
         updateState(.connecting)
+        print("WebSocket: Connecting to \(serverURL)...")
         
         var request = URLRequest(url: serverURL)
+        
+        // WhatsApp Web specific headers
         request.setValue("permessage-deflate; client_max_window_bits", 
                         forHTTPHeaderField: "Sec-WebSocket-Extensions")
-        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", 
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", 
                         forHTTPHeaderField: "User-Agent")
+        request.setValue("https://web.whatsapp.com", 
+                        forHTTPHeaderField: "Origin")
+        request.setValue("gzip, deflate, br", 
+                        forHTTPHeaderField: "Accept-Encoding")
+        request.setValue("en-US,en;q=0.9", 
+                        forHTTPHeaderField: "Accept-Language")
         
+        // Create WebSocket task
         webSocketTask = urlSession.webSocketTask(with: request)
-        webSocketTask?.delegate = self
+        
+        // Set maximum message size (WhatsApp uses large messages)
+        webSocketTask?.maximumMessageSize = 10 * 1024 * 1024 // 10MB
         
         // Resume connection
+        print("WebSocket: Resuming task...")
         webSocketTask?.resume()
         
         // Wait for connection to establish
-        try await waitForConnection()
+        do {
+            try await waitForConnection()
+            print("WebSocket: Connected successfully!")
+        } catch {
+            print("WebSocket: Connection failed - \(error)")
+            throw error
+        }
     }
     
     /// Disconnect from server
