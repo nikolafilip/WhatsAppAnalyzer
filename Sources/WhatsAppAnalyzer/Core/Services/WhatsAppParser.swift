@@ -18,7 +18,18 @@ class WhatsAppParser {
     
     func parse(from content: String) -> [Message] {
         var messages: [Message] = []
-        let lines = content.components(separatedBy: .newlines)
+        
+        // Remove UTF-8 BOM if present
+        var cleanContent = content
+        if content.hasPrefix("\u{FEFF}") {
+            cleanContent = String(content.dropFirst())
+        }
+        
+        // Normalize line endings and split
+        let normalizedContent = cleanContent.replacingOccurrences(of: "\r\n", with: "\n")
+                                             .replacingOccurrences(of: "\r", with: "\n")
+        let lines = normalizedContent.components(separatedBy: "\n")
+        
         var currentMessage: (timestamp: Date, sender: String, content: [String])?
         
         // Multiple date formatters to handle different WhatsApp export formats
@@ -35,53 +46,69 @@ class WhatsAppParser {
                 df.dateFormat = "[MM/dd/yy, HH:mm:ss]"
                 return df
             }(),
-            // European AM/PM format: [DD/MM/YY, H:mm:ss AM/PM]
-            {
-                let df = DateFormatter()
-                df.dateFormat = "[dd/MM/yy, h:mm:ss a]"
-                return df
-            }(),
-            // US AM/PM format: [M/D/YY, H:mm:ss AM/PM]
+            // US AM/PM format with single digit: [M/D/YY, H:mm:ss AM/PM]
             {
                 let df = DateFormatter()
                 df.dateFormat = "[M/d/yy, h:mm:ss a]"
+                return df
+            }(),
+            // European AM/PM format: [DD/MM/YY, HH:mm:ss AM/PM]
+            {
+                let df = DateFormatter()
+                df.dateFormat = "[dd/MM/yy, HH:mm:ss a]"
+                return df
+            }(),
+            // Full year format: [MM/DD/YYYY, HH:mm:ss]
+            {
+                let df = DateFormatter()
+                df.dateFormat = "[MM/dd/yyyy, HH:mm:ss]"
                 return df
             }()
         ]
         
         func parseDate(from line: String) -> (date: Date, dateEndIndex: String.Index)? {
-            // Try to find the closing bracket
+            // Find the closing bracket
             guard let bracketEnd = line.firstIndex(of: "]") else { return nil }
+            
+            // Extract date portion including the brackets
             let dateString = String(line[line.startIndex...bracketEnd])
             
+            // Clean up the date string - replace narrow no-break space with regular space
+            let cleanedDateString = dateString
+                .replacingOccurrences(of: "\u{202F}", with: " ") // Narrow no-break space
+                .replacingOccurrences(of: "\u{00A0}", with: " ") // Non-breaking space
+            
             for formatter in dateFormatters {
-                if let date = formatter.date(from: dateString) {
+                if let date = formatter.date(from: cleanedDateString) {
                     return (date: date, dateEndIndex: bracketEnd)
                 }
             }
+            
             return nil
         }
         
         func extractSenderAndContent(from line: String, dateEndIndex: String.Index) -> (sender: String, content: String)? {
-            guard let colonIndex = line.firstIndex(of: ":") else { return nil }
+            // Find the colon that separates sender from content
+            guard let colonIndex = line[dateEndIndex...].firstIndex(of: ":") else { return nil }
             
-            // Sender starts after the closing bracket and space
-            let senderStart = line.index(dateEndIndex, offsetBy: 2)
+            // Sender is between the closing bracket and the colon
+            let senderStart = line.index(dateEndIndex, offsetBy: 2) // Skip "] "
             guard colonIndex > senderStart else { return nil }
             
             let sender = String(line[senderStart..<colonIndex]).trimmingCharacters(in: .whitespaces)
-            let contentStart = line.index(colonIndex, offsetBy: 2)
             
+            // Content is after the colon
+            let contentStart = line.index(colonIndex, offsetBy: 1)
             guard contentStart < line.endIndex else {
                 return (sender: sender, content: "")
             }
             
-            let content = String(line[contentStart...])
+            let content = String(line[contentStart...]).trimmingCharacters(in: .whitespaces)
             
             return (sender: sender, content: content)
         }
         
-        for (_, line) in lines.enumerated() {
+        for line in lines {
             let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
             
             if trimmedLine.isEmpty { continue }
@@ -119,6 +146,7 @@ class WhatsAppParser {
             }
         }
         
+        // Don't forget the last message
         if let existingMessage = currentMessage {
             let message = Message(
                 timestamp: existingMessage.timestamp,
@@ -144,10 +172,13 @@ class WhatsAppParser {
             
             if !message.sender.isEmpty {
                 if participants[message.sender] == nil {
-                    participants[message.sender] = Participant(name: message.sender)
-                    conversation.participants.append(participants[message.sender]!)
+                    let participant = Participant(name: message.sender)
+                    participant.messageCount = 1
+                    participants[message.sender] = participant
+                    conversation.participants.append(participant)
+                } else {
+                    participants[message.sender]?.messageCount += 1
                 }
-                participants[message.sender]?.messageCount += 1
             }
         }
         
