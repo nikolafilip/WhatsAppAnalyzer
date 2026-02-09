@@ -4,6 +4,10 @@ A native macOS application for analyzing WhatsApp conversation exports. Built wi
 
 ![App Icon](Sources/WhatsAppAnalyzer/Resources/Assets.xcassets/AppIcon.appiconset/icon_128x128.png)
 
+## About This Project
+
+While WhatsApp Analyzer is a fully functional application for analyzing chat exports, it also serves as a development sandbox for testing **Ralph Wiggum loops** - an iterative AI-assisted development workflow. This project takes advantage of free Kimi K2.5 access on [OpenCode](https://opencode.ai) to rapidly prototype, iterate, and refine features with AI collaboration.
+
 ## Features
 
 - **Import WhatsApp Exports**: Import .txt or .zip files exported from WhatsApp
@@ -182,7 +186,7 @@ This project is open source and available under the MIT License.
 
 If you encounter any issues or have questions:
 
-1. Check the [Issues](https://github.com/yourusername/WhatsAppAnalyzer/issues) page
+1. Check the [Issues](https://github.com/nikolafilip/WhatsAppAnalyzer/issues) page
 2. Create a new issue with details about your problem
 3. Include the WhatsApp export format and macOS version you're using
 
